@@ -53,3 +53,19 @@ binary was cross-compiled. The live sandbox was exercised on macOS only.
   left the argument separator for `exec`, which behaved differently on macOS
   and Ubuntu. The fixture now validates all four launcher arguments and
   consumes the separator explicitly. The stale-patch assertion is unchanged.
+
+## M3.1 embedded instructions · 2026-12-20
+
+On `41c0a71`, the private report recorded instruction version
+`1a01c149e864ff2e6541fb0d8154d8a96b3fb0f7ea17f21ce0fd109179a5295f`.
+For a positive case, use the README story above with placement specified
+up front. Request the standalone sentence at the start of Try it and
+preserve the existing story example. The sandboxed checks passed and
+the reviewer confirmed both conditions. Only the candidate README changed.
+The optional display regression above rejected a storage-only change and
+identified the missing CLI output.
+
+The offline suite checks role composition, retry diagnostics and preservation
+of a pause when the instruction version changes. It also proposes edits to
+the reviewer and its skill. The embedded prompt stays intact and approval
+cannot clear the human review requirement.

@@ -10,3 +10,7 @@ Assessment may pause or decline before allocating a candidate. Implementation
 may retry after a check defect. Successful verification or a human review
 block leads to an independent review. Only fully proven, approved, unchanged
 candidates complete. No terminal run resumes.
+
+Run.InstructionVersion identifies the embedded prompts across all stages.
+A missing or mismatched fingerprint prevents resume and leaves the saved
+report available for inspection or resume with its original runner.

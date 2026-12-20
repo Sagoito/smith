@@ -25,3 +25,9 @@ A failed command cannot be approved by a model. No publication or new service.
 - CLI fixtures exercise the complete run. The [quickstart](quickstart.md) covers real isolation.
 
 See [decisions](research.md), [data](data-model.md) and [CLI](contracts/cli.md).
+
+## M3.1 instruction separation
+
+Embed the Markdown role and skill files at build time. Select the procedures
+explicitly, keep dynamic inputs separate from the instruction version and
+retain the current response schemas. See the [architecture decision](../../docs/architecture.md#m31-role-instructions-and-skills).

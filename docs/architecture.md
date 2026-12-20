@@ -82,6 +82,27 @@ active attempt requires manual inspection. The implementation and retries
 receive all confirmed decisions. Verification still uses the original criteria.
 See the [design decisions](../specs/002-clarify-resume/research.md).
 
+### M3.1 role instructions and skills
+
+A role describes the responsibility and response expected from one session.
+A skill describes a method that a role can use. The [prompt assembly code](../agents/prompts.go)
+selects both explicitly. Go still controls the execution order, permissions,
+checks and acceptance decision. JSON response contracts remain in
+[the Codex adapter](../internal/codex/schemas/).
+
+The Markdown follows the [agent skills format](https://developers.openai.com/codex/skills/).
+Smith supplies the selected documents directly. It does not depend on skill
+discovery in the candidate checkout. The development skills in `.agents/skills`
+support work on Smith itself. [Codex custom subagents](https://developers.openai.com/codex/subagents/)
+would introduce a second dispatch mechanism. The three roles already run
+in separate ephemeral sessions, so Smith keeps that responsibility.
+
+Go embeds the reviewed documents into the binary. The report records a SHA-256
+fingerprint of all assembled instruction variants, including corrections,
+without any user input. A mismatch blocks resume before dispatch. The
+fingerprint tracks the built-in prompts only. Repository content and local
+Codex context can still affect model behavior.
+
 ## Smith execution policy
 
 These are design defaults for M1–M4. Publication is planned for M4.

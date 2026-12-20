@@ -126,6 +126,26 @@ away from the host. A missing sandbox blocks verification.
 See the [M3 rehearsal](specs/003-verify-story/quickstart.md) for the live
 review regression and the limits of scripted tests.
 
+## Change how Smith works
+
+| Responsibility | Where to edit |
+| --- | --- |
+| Decide whether to proceed, clarify or decline | [Assessor](agents/assessor/instructions.md) |
+| Implement the story and respond to a failed check | [Engineer](agents/engineer/instructions.md) and [corrections](agents/engineer/correction.md) |
+| Judge the patch and explain the verdict | [Reviewer](agents/reviewer/instructions.md) |
+| Trace observable behavior during implementation and review | [Behavioral verification](skills/behavioral-verification/SKILL.md) |
+| Inspect the diff and evaluate evidence | [Code review](skills/code-review/SKILL.md) |
+| Enforce permissions, budgets and completion rules | [Go workflow](internal/run/) |
+
+[Common instructions](agents/common.md) apply to all three roles. Smith embeds
+the Markdown at build time. Rebuild the runner after an instruction change.
+Each report records `InstructionVersion`. Resume a paused story with the
+original binary if the instructions have changed. Candidate edits to roles
+or skills require human review.
+
+When changing guidance, include a case that demonstrates the behavior.
+See the [review regression](specs/003-verify-story/quickstart.md#reproduce-the-display-regression).
+
 ## Engineering evaluations
 
 The [M1 live evaluation](docs/evaluations/m1/README.md) records six stories,

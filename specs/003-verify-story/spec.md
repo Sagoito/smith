@@ -37,6 +37,8 @@ incomplete verdicts. A proposed verification change still needs human review.
 - FR-005 Require both independent approval and deterministic evidence for every criterion before completion. Preserve missing proof and review findings.
 - FR-006 Detect candidate drift during review. Keep the time budget, model assignments and human merge boundary.
 - FR-007 Retain inspectable decisions and instructions for manual cleanup.
+- FR-008 Maintain role instructions and reusable procedures separately from execution rules. A candidate must never replace the active built-in instructions.
+- FR-009 Identify the instructions used for a run and prevent silent changes across resume.
 
 ### Key Entities
 
@@ -48,6 +50,7 @@ A run owns one optional candidate and a review tied to the exact candidate conte
 - SC-002 A denied check cannot complete. A passing candidate shows all required checks and a separate review.
 - SC-003 A display request implemented only in storage is flagged. Missing evidence, a rejected review or changed files never produce completion.
 - SC-004 An engineer can locate the retained patch from the CLI after success, review or interruption.
+- SC-005 A proposed change to reviewer guidance requires human review even if the reviewer approves. A version mismatch leaves the pause unchanged and makes zero model calls.
 
 ## Assumptions
 
