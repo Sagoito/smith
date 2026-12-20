@@ -49,3 +49,7 @@ binary was cross-compiled. The live sandbox was exercised on macOS only.
   candidate. The original stayed clean. The sandboxed target and file check
   passed. The independent reviewer confirmed the placement and preservation
   of the example. Neither rehearsal patch is part of this feature.
+- The first Linux CI run failed in the stale-patch fixture. Its shell stub
+  left the argument separator for `exec`, which behaved differently on macOS
+  and Ubuntu. The fixture now validates all four launcher arguments and
+  consumes the separator explicitly. The stale-patch assertion is unchanged.

@@ -37,7 +37,11 @@ func TestVerificationRejectsStalePatch(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	tools := t.TempDir()
-	if err := os.WriteFile(filepath.Join(tools, "codex"), []byte("#!/bin/sh\nshift 3\nexec \"$@\"\n"), 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(tools, "codex"), []byte(`#!/bin/sh
+[ "$1 $2 $3 $4" = "sandbox -P :workspace --" ] || exit 2
+shift 4
+exec "$@"
+`), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", tools+":"+os.Getenv("PATH"))
