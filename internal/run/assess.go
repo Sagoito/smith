@@ -8,7 +8,7 @@ import (
 func decision(res codex.Result) (string, string, error) {
 	switch res.Decision {
 	case "actionable":
-		if res.Question == "" && res.Proposal == "" {
+		if res.Question == "" {
 			return "", "", nil
 		}
 	case "clarify":
