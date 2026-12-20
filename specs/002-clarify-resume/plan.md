@@ -22,6 +22,6 @@ raw answers private. No governance exception required.
 
 ## Project Structure
 
-CLI in main.go. State, resume guards and prompt assembly in internal/run.
+CLI in main.go and cli.go. State, resume guards and prompt assembly in internal/run.
 See [research](research.md), [fields](data-model.md), [contract](contracts/cli.md)
 and [validation](quickstart.md).

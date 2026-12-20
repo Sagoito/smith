@@ -151,7 +151,8 @@ func TestResume(t *testing.T) {
 			}
 		}
 		other := *f
-		other.repo = t.TempDir()
+		other.repo = filepath.Join(t.TempDir(), "other")
+		command(t, f.repo, "git", "clone", "-q", "--no-local", f.repo, other.repo)
 		other.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
 		put(t, filepath.Join(f.repo, "dirty"), "x")
 		reject()
@@ -163,6 +164,15 @@ func TestResume(t *testing.T) {
 		reject()
 		command(t, f.repo, "git", "switch", orig)
 		f.invoke(t, 0, "", "resume", f.id, "--answer", "milliseconds")
+	})
+	t.Run("decline after clarification", func(t *testing.T) {
+		f := setup(t, "units decline", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		f.invoke(t, 4, "milliseconds\n", "resume", f.id, "--interactive")
+		r := f.load(t)
+		if r.Outcome != "declined" || len(r.Attempts) != 2 || r.NextAction != "Start with onboarding." || command(t, f.repo, "git", "status", "--porcelain") != "" {
+			t.Fatal("expected a smaller proposal without implementation")
+		}
 	})
 	t.Run("repeat", func(t *testing.T) {
 		f := setup(t, "units units", literal)
@@ -225,7 +235,7 @@ func TestResume(t *testing.T) {
 		}
 		put(t, f.report, string(b))
 		f.invoke(t, 124, "", "resume", f.id, "--answer", "milliseconds")
-		if f.load(t).Outcome != "timed_out" || len(f.load(t).Attempts) != 1 {
+		if r := f.load(t); r.Outcome != "timed_out" || len(r.Attempts) != 1 || strings.Contains(r.NextAction, "smith resume") {
 			t.Fatal("reset budget")
 		}
 	})
