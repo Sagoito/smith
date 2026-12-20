@@ -67,7 +67,7 @@ Both P1 stories share this boundary, so US2 comes first.
 
 - [X] T027 Update `README.md` with prerequisites, model defaults, story syntax, report location, exit semantics and the trusted-checkout limitation. Distinguish development tooling from runtime requirements.
 - [ ] T028 Run `make test` and `make verify` using `Makefile`. Check the offline cases in `specs/001-run-story/quickstart.md` on macOS and Linux. Record failures and any platform gaps.
-- [ ] T029 From a committed implementation, run the opt-in live rehearsal in `specs/001-run-story/quickstart.md` in a disposable clone. Inspect both flags and the report, confirm unchanged HEAD and record the result without private logs.
+- [X] T029 From a committed implementation, run the opt-in live rehearsal in `specs/001-run-story/quickstart.md` in a disposable clone. Inspect both flags and the report, confirm unchanged HEAD and record the result without private logs.
 
 ## Dependencies and execution order
 

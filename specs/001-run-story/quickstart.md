@@ -67,3 +67,30 @@ Expect exit 0 from Smith. Open the reported file and trace AC1 and AC2 to observ
 outputs and exit codes. Inspect new files as well as the diff. Confirm both flags still print usage
 and the example appears once per invocation. Check that no commit was created.
 Retain the disposable checkout until the report and patch have been reviewed.
+
+## Rehearsal record · 2026-12-20
+
+On macOS arm64, commit `81c482c` stopped before editing because a read-only
+assessor returned an actionable decision with an implementation suggestion.
+A proposal alone does not mean the story is too broad. The regression case in
+`internal/run/assess_test.go` permits that combination while blocking an
+unresolved question.
+
+On `0a7c840` the live help story ran in a separate clone with no remote, using
+the same pinned verification tools copied from the development checkout.
+One Luna assessment and one Sol implementation changed only `main.go`.
+Both flags exited zero and showed the expected example once. Smith recorded
+four passing observations. A separate build, check of both flags and
+`make verify` also passed. HEAD remained unchanged. The example stays out of
+the source branch so the same story can be replayed.
+
+Offline regressions exercise unrelated green tests, duplicate output, a broken
+flag, a subjective requirement, changed verification tooling and stale evidence.
+All use temporary repositories. Missing prices remain unknown. The two live
+invocations reported 15,199 and 85,287 input tokens respectively, including
+61,707 cached tokens in implementation. Measure context size on future runs
+before adding more default instructions.
+
+Linux amd64 cross-build succeeded. Native Linux execution remains to be checked
+by the Ubuntu verification job. Neither this rehearsal nor the offline suite
+establishes safe execution of untrusted repositories.
