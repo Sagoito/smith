@@ -1,0 +1,103 @@
+# Story to pull request
+
+**Decision record for the first release** · The platform's own Go repository is its first target. One engineer submits a story with acceptance criteria. The expected result is a pull request a human can review, with evidence for each criterion. A blocked run reports what it needs and preserves the work.
+
+## Stack and ownership
+
+| Component | Responsibility |
+| --- | --- |
+| Go CLI | Create or reopen the task worktree, invoke Spec Kit, interpret its status, collect evidence and publish the PR. |
+| Spec Kit | Maintain the constitution and feature artifacts. Use its workflow runner for step order, saved progress and review gates where the pilot confirms the behavior. |
+| Codex CLI | Investigate, plan, implement and explain decisions. Use a fresh invocation for review. |
+| Git worktree and Codex sandbox | Separate task files and restrict agent commands. Keep branch creation and publication with the host. |
+| Human reviewer | Resolve material ambiguity, review the final diff and decide whether to merge. |
+
+Go fits a CLI supervising external processes. Keep provider flags and event formats at the integration boundary. Let Spec Kit dispatch Codex where possible. Add a direct adapter only for a demonstrated gap. Avoid a second workflow database or a second scheduler.
+
+## First run
+
+1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Verify that Spec Kit's feature setup respects the chosen branch before enabling unattended execution.
+2. **Investigate.** Read the constitution, repository instructions, relevant specs, code and tests. Let the agent choose additional sources. Record a reusable decision once, close to the code or rule it affects.
+3. **Clarify when needed.** If plausible interpretations change user-visible behavior, data retention or permissions, pause with a specific question. Record the answer in the spec. For reversible implementation choices, document the assumption and proceed.
+4. **Build.** Use Spec Kit's spec, plan, tasks and implementation steps. The engineer can inspect intermediate artifacts without routinely approving them.
+5. **Verify.** Run formatting checks, `go vet ./...` and `go test ./...` against the proposed revision. Ask a fresh Codex session to compare the story, clarifications, diff and check results. Each criterion needs a test or reproducible observation. Missing evidence blocks readiness. A model's verdict cannot override a failed check.
+6. **Publish.** Confirm the checked revision is still current. Create or update one PR for the branch. Include decisions, evidence and unresolved risks. After review changes, rerun verification before marking it ready again.
+
+Keep the orchestrator and its policy fixed for the duration of a run. A proposed change to the workflow takes effect on a later run after review. Preserve unfinished work on failure. On retry, confirm the worktree and branch still belong to this task before resuming.
+
+## What we learned from other systems
+
+| Evidence | Decision for this project |
+| --- | --- |
+| [Stripe Blueprints](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2) and [Spotify Honk](https://engineering.atspotify.com/2025/12/feedback-loops-background-coding-agents-part-3) | Keep mandatory checks deterministic. Use review to catch scope drift and gaps in coverage. |
+| [Ramp Inspect](https://engineering.ramp.com/post/why-we-built-our-background-agent) and [OpenAI Harness Engineering](https://openai.com/index/harness-engineering/) | Give agents runnable checks and concise repository guidance. Turn repeated mistakes into tests or tooling. |
+| [Symphony workspace creation](https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/elixir/lib/symphony_elixir/workspace.ex#L15-L52) and [Gas Town cleanup](https://github.com/gastownhall/gastown/blob/c781c1204077a55db0f0a5413293d518ca69ee43/internal/polecat/manager.go#L1148-L1184) | Reuse the task workspace on retry. Only clean up work known to be safe to discard. |
+| [Goose CLI](https://github.com/block/goose/blob/d7dcf763dfddd8e2fe123320fcee593c555406e6/crates/goose-cli/src/cli.rs#L224-L240) and [OpenCode CLI](https://github.com/anomalyco/opencode/blob/5d757fa139f118e4021e4cdbca339060e3634a0e/packages/cli/src/run/run.ts#L65-L71) | Both expose headless commands. Defer a second integration until we can test it on the same story. |
+| [Docker Sandboxes and Git](https://docs.docker.com/sandboxes-cli/workflows/git/) | A mounted worktree can lose access to its Git metadata. Keep Git on the host or test clone mode when introducing Docker. |
+
+## Improvement through use
+
+Record human interventions, repeated questions, failed checks and accepted changes. When the same work recurs, propose the smallest useful improvement in a separate reviewed change. Prefer a test for a regression, a script for fixed steps and a skill for reusable judgment. Introduce a dedicated agent only when separate context or permissions add measurable value. Keep broader knowledge connectors and multi-repository execution for later.
+
+## Trust boundary
+
+Start with our own trusted repository. A worktree separates files. It shares Git metadata, and host commands such as Go tests execute outside Codex's sandbox. Keep publishing credentials outside agent commands. Before accepting unfamiliar repositories, isolate the entire build and test path. Treat changes to verification scripts and workflow definitions as review-sensitive.
+
+## Spec Kit feasibility check
+
+Tested [Spec Kit v1.5.1](https://github.com/github/spec-kit/tree/v1.5.1) with Python 3.12 in a temporary Git repository. The probe used a strict shell step appending a marker, a gate with a verdict input, and a second marker step. Commands ran with JSON output and closed stdin.
+
+| Case | Process exit | JSON status | Observed side effects |
+| --- | --- | --- | --- |
+| Start without a verdict | 0 | paused | First marker only |
+| Resume the same run with approval | 0 | completed | Each marker exactly once |
+| First step exits 7 on a new run | 1 | failed | No additional markers |
+
+Read the JSON status, run ID and current step. Treat unknown or malformed output as an error. A completed workflow still needs a verified revision before publication. This experiment covered an orderly pause. It provides no guarantee about crashes during a side effect.
+
+The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. Pilot a custom workflow that pauses only for material questions. Validate with two variants of one story, one fully specified and one missing a consequential decision. Confirm that the answer reaches implementation, the agent can write within its sandbox, and a failed check prevents PR creation. Live Codex execution and GitHub publication remain untested.
+
+## Smith execution policy
+
+These are design defaults for M1–M4. The bootstrap CLI only checks tool availability.
+
+| Work | Decision |
+| --- | --- |
+| Read files, run checks, count attempts and publish | Ordinary code, zero inference calls |
+| Assess, plan and implement | Use the configured default unless the operator assigns a model to that responsibility. |
+| Review | Start a fresh session. The same model and provider are acceptable. Supply the story, clarifications, rules, diff and check results. Exclude the implementation transcript. |
+
+Use [Spec Kit step overrides](https://github.com/github/spec-kit/blob/v1.5.1/docs/workflow-steps/types.md)
+where supported. Resolve assignments before dispatch. Retry with concrete failure evidence
+and the same model within the existing budget. If an assigned model is unavailable,
+stop that stage and identify the assignment. Never automatically escalate or fall back.
+
+Keep a local record of each stage's outcome, duration, call count and available model
+and token data. Show estimated cost only when reliable pricing and usage are available.
+Label missing or partial data. Later, compare these records with accepted changes,
+review findings and human corrections before revising defaults. Defer a separate
+evaluation service and monetary limits.
+
+### Intake examples
+
+- **Proceed** when the requested observable change fits one reviewable task.
+- **Pause** when the outcome is bounded but a missing choice changes behavior.
+- **Decline** when success cannot be tested within a bounded task. Explain why,
+  suggest a first deliverable and wait for a new request. Never start the replacement automatically.
+
+### Delivery and budgets
+
+After local checks, open a draft PR. Count the initial required CI cycle as one
+and allow one more cycle across the whole task, including manual reruns initiated by Smith.
+A cycle covers all required parallel jobs for the revision. Do not push another
+revision if doing so would exceed the budget. Once checks pass, attach evidence and
+mark ready for a human. If draft PRs cannot trigger required checks, report the conflict.
+
+Allow three local corrections and two review corrections. Limit all automated activity
+to 30 minutes per task, excluding human waits. Persist counters across resume.
+Classify failure from evidence. Repair attributable failures, retry transient infrastructure
+within budget and report unrelated failures or missing credentials. Preserve failures
+for review. Never disable flaky tests or suppress scan findings to obtain green CI.
+
+Consult public sources read-only when needed. Keep private repository details out of
+external queries. Store feature artifacts in Git and local run state outside tracked paths.

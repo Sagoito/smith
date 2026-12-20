@@ -1,0 +1,8 @@
+.smith/
+.speckit/
+.specify/workflows/runs/
+.specify/runs/
+.env
+.env.*
+/smith
+.DS_Store
