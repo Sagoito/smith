@@ -6,40 +6,64 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"smith/internal/codex"
 	"time"
 )
 
-func Run(parent context.Context, file string, out, stderr io.Writer) int {
-	return execute(parent, file, out, stderr, 30*time.Minute)
+const activeLimit = 30 * time.Minute
+
+func Start(parent context.Context, file string) (*Report, error) {
+	return startStory(parent, file, activeLimit)
 }
-func execute(parent context.Context, file string, out, stderr io.Writer, limit time.Duration) int {
+
+func startStory(parent context.Context, file string, limit time.Duration) (*Report, error) {
 	start := time.Now()
-	deadline := start.Add(limit)
-	ctx, cancel := context.WithDeadline(parent, deadline)
-	defer cancel()
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, err)
-		return 2
+		return nil, fmt.Errorf("%w: %w", ErrInput, err)
 	}
 	story, err := parse(string(raw))
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, err)
-		return 2
+		return nil, fmt.Errorf("%w: %w", ErrInput, err)
 	}
-	r, err := newReport(start, deadline)
+	r, err := newReport(start, start.Add(limit))
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, err)
-		return 1
+		return nil, err
 	}
-	err = r.perform(ctx, story, string(raw))
+	r.Story = string(raw)
+	r.Models = codex.Defaults()
+	return r.advance(parent, start, story, "")
+}
+
+// advance charges one uninterrupted segment. Waiting for an answer happens
+// outside the segment and cannot extend the remaining active budget.
+func (r *Report) advance(parent context.Context, start time.Time, story Story, answer string) (*Report, error) {
+	ctx, cancel := context.WithDeadline(parent, r.Deadline)
+	defer cancel()
+	err := r.preflight(ctx, answer != "")
+	if err != nil && answer != "" && ctx.Err() == nil {
+		return nil, err
+	}
+	if err == nil {
+		if answer != "" {
+			r.Clarifications[len(r.Clarifications)-1].Answer = answer
+			r.Outcome = "running"
+			r.Reason = ""
+			r.NextAction = ""
+		}
+		err = r.perform(ctx, story)
+	}
+	r.ActiveElapsed += time.Since(start)
 	if err != nil && r.LastStage != "intake" {
 		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		if paths, _, e := changes(cleanup); e == nil {
 			r.ChangedPaths = paths
 		}
 		stop()
+	}
+	if ctx.Err() != nil {
+		r.NextAction = ""
 	}
 	switch {
 	case ctx.Err() == context.DeadlineExceeded:
@@ -52,25 +76,41 @@ func execute(parent context.Context, file string, out, stderr io.Writer, limit t
 		r.Outcome = "failed"
 		r.Reason = err.Error()
 	}
-	code, ok := map[string]int{"completed": 0, "needs_clarification": 3, "declined": 4, "timed_out": 124, "interrupted": 130}[r.Outcome]
-	if !ok {
-		code = 1
+	if r.Outcome == "needs_clarification" {
+		r.Deadline = time.Time{}
 	}
-	if code != 0 && r.NextAction == "" {
+	if r.Exit() != 0 && r.NextAction == "" {
 		r.NextAction = "Inspect the report and retained changes before trying again."
 	}
 	if err = r.save(); err != nil {
-		_, _ = fmt.Fprintln(stderr, err)
+		return nil, err
+	}
+	return r, nil
+}
+func (r *Report) Exit() int {
+	switch r.Outcome {
+	case "completed":
+		return 0
+	case "needs_clarification":
+		return 3
+	case "declined":
+		return 4
+	case "timed_out":
+		return 124
+	case "interrupted":
+		return 130
+	default:
 		return 1
 	}
+}
+func (r *Report) Print(out io.Writer) {
 	_, _ = fmt.Fprintf(out, "%s %s: %s\n", r.ID, r.Outcome, r.Reason)
 	if r.NextAction != "" {
 		_, _ = fmt.Fprintln(out, r.NextAction)
 	}
 	_, _ = fmt.Fprintf(out, "Cost: unavailable\nReport: %s\n", r.path())
-	return code
 }
-func (r *Report) perform(ctx context.Context, s Story, raw string) error {
+func (r *Report) preflight(ctx context.Context, resuming bool) error {
 	for _, tool := range []string{"git", "go", "make", "codex"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return err
@@ -80,15 +120,36 @@ func (r *Report) perform(ctx context.Context, s Story, raw string) error {
 	if err != nil || prefix != "" {
 		return fmt.Errorf("run from a Git root")
 	}
-	r.BaseCommit, err = git(ctx, "rev-parse", "--verify", "HEAD")
+	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	if err = r.clean(ctx); err != nil {
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
 		return err
 	}
-	models := codex.Defaults()
-	res, err := r.call(ctx, "assessment", models.Assess, "read-only", assessment+raw)
+	branch, err := git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return err
+	}
+	if resuming {
+		if r.Workspace != cwd || r.Branch != branch {
+			return fmt.Errorf("resume from the original checkout and branch")
+		}
+	} else {
+		r.Workspace = cwd
+		r.Branch = branch
+		r.BaseCommit, err = git(ctx, "rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return err
+		}
+	}
+	return r.clean(ctx)
+}
+
+func (r *Report) perform(ctx context.Context, s Story) error {
+	raw := r.resolvedStory()
+	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", assessment+raw)
 	if err != nil {
 		return err
 	}
@@ -99,13 +160,16 @@ func (r *Report) perform(ctx context.Context, s Story, raw string) error {
 	if err != nil {
 		return err
 	}
+	if status == "needs_clarification" {
+		return r.pause(next, res.Reason)
+	}
 	if status != "" {
 		r.Outcome = status
 		r.Reason = res.Reason
 		r.NextAction = next
 		return nil
 	}
-	return r.implement(ctx, s, raw, models.Implement)
+	return r.implement(ctx, s, raw, r.Models.Implement)
 }
 func (r *Report) clean(ctx context.Context) error {
 	head, err := git(ctx, "rev-parse", "HEAD")

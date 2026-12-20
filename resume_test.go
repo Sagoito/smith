@@ -1,0 +1,259 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	workflow "smith/internal/run"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fixture struct{ bin, repo, story, log, report, id string }
+
+func (f *fixture) invoke(t *testing.T, code int, input string, args ...string) string {
+	t.Helper()
+	c := exec.Command(f.bin, args...)
+	c.Dir = f.repo
+	c.Stdin = strings.NewReader(input)
+	out, err := c.CombinedOutput()
+	if c.ProcessState == nil || c.ProcessState.ExitCode() != code {
+		t.Fatalf("%v expected exit %d: %v %s", args, code, err, out)
+	}
+	if f.id == "" && code == 3 {
+		f.id = strings.Fields(string(out))[0]
+		_, path, ok := strings.Cut(string(out), "Report: ")
+		if !ok {
+			t.Fatal("missing report path")
+		}
+		f.report, _, _ = strings.Cut(path, "\n")
+	}
+	return string(out)
+}
+func (f fixture) load(t *testing.T) workflow.Report {
+	t.Helper()
+	var r workflow.Report
+	if err := json.Unmarshal(read(t, f.report), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.ID != f.id {
+		t.Fatal("changed run identity")
+	}
+	return r
+}
+func read(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+func put(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.WriteFile(p, []byte(s), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResume(t *testing.T) {
+	base := t.TempDir()
+	bin := filepath.Join(base, "smith")
+	command(t, ".", "go", "build", "-o", bin, ".")
+	command(t, ".", "go", "build", "-o", filepath.Join(base, "codex"), "./testdata/fake-codex")
+	t.Setenv("PATH", base+":"+os.Getenv("PATH"))
+	t.Setenv("SMITH_ASSESS_MODEL", "original-read")
+	t.Setenv("SMITH_IMPLEMENT_MODEL", "original-edit")
+	setup := func(t *testing.T, steps, criterion string) *fixture {
+		tmp := t.TempDir()
+		f := &fixture{bin: bin, repo: filepath.Join(tmp, "checkout"), story: filepath.Join(tmp, "story.md"), log: filepath.Join(tmp, "log")}
+		command(t, tmp, "git", "init", "-q", f.repo)
+		put(t, filepath.Join(f.repo, "README.md"), "initial")
+		put(t, filepath.Join(f.repo, "Makefile"), "verify:\n\t@true\n")
+		command(t, f.repo, "git", "add", ".")
+		command(t, f.repo, "git", "-c", "user.name=Tests", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
+		put(t, f.story, "Choose a unit.\n## Acceptance criteria\n- "+criterion)
+		t.Setenv("HOME", tmp)
+		t.Setenv("XDG_CONFIG_HOME", tmp)
+		t.Setenv("FAKE_LOG", f.log)
+		t.Setenv("FAKE_STEPS", steps)
+		return f
+	}
+	const literal = `README.md contains "milliseconds".`
+	t.Run("headless", func(t *testing.T) {
+		f := setup(t, "units answered wrong resumed-retry", literal)
+		f.invoke(t, 3, "ignored\n", "run", f.story, "--headless")
+		if f.load(t).Outcome != "needs_clarification" || command(t, f.repo, "git", "status", "--porcelain") != "" {
+			t.Fatal("pause")
+		}
+		if !strings.Contains(f.invoke(t, 0, "", "show", f.id), "Milliseconds or seconds?") {
+			t.Fatal("show")
+		}
+		if err := os.Remove(f.story); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SMITH_ASSESS_MODEL", "different")
+		t.Setenv("SMITH_IMPLEMENT_MODEL", "different")
+		f.invoke(t, 0, "", "resume", f.id, "--answer", "milliseconds")
+		r := f.load(t)
+		if r.Outcome != "completed" || len(r.Attempts) != 4 || len(r.Evidence) != 1 {
+			t.Fatal(r)
+		}
+		before := read(t, f.report)
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
+		if !bytes.Equal(before, read(t, f.report)) {
+			t.Fatal("replayed run")
+		}
+		if string(read(t, f.log)) != "original-read read-only\noriginal-read read-only\noriginal-edit workspace-write\noriginal-edit workspace-write\n" {
+			t.Fatal("assignments changed")
+		}
+	})
+	t.Run("units", func(t *testing.T) {
+		f := setup(t, "units resolved second-edit", literal)
+		f.story, _ = filepath.Abs("docs/evaluations/m1/stories/units.md")
+		f.invoke(t, 3, "", "run", "--headless", f.story)
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
+		if f.load(t).Outcome != "needs_review" || string(read(t, filepath.Join(f.repo, "README.md"))) != "seconds" {
+			t.Fatal("wrong unit or status")
+		}
+	})
+	t.Run("interactive", func(t *testing.T) {
+		f := setup(t, "units format answered multi-edit", literal)
+		out := f.invoke(t, 0, "milliseconds\ntwo\n", "run", "--interactive", f.story)
+		if strings.Count(out, "Milliseconds or seconds?") != 1 || strings.Count(out, "How many decimals?") != 1 {
+			t.Fatal(out)
+		}
+	})
+	t.Run("EOF and stale", func(t *testing.T) {
+		f := setup(t, "units format answered multi-edit", literal)
+		f.invoke(t, 3, "", "run", "--interactive", f.story)
+		before := read(t, f.report)
+		f.invoke(t, 3, " \n", "resume", f.id, "--interactive")
+		f.invoke(t, 2, "", "resume", f.id, "--answer", " ")
+		if !bytes.Equal(before, read(t, f.report)) {
+			t.Fatal("blank consumed pause")
+		}
+		f.invoke(t, 3, "", "resume", f.id, "--answer", "milliseconds")
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		f.invoke(t, 0, "", "resume", f.id, "--question", "2", "--answer", "two")
+	})
+	t.Run("checkout", func(t *testing.T) {
+		f := setup(t, "units answered units-edit", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		before := read(t, f.report)
+		reject := func() {
+			f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+			if !bytes.Equal(before, read(t, f.report)) {
+				t.Fatal("lost paused state")
+			}
+		}
+		other := *f
+		other.repo = filepath.Join(t.TempDir(), "other")
+		command(t, f.repo, "git", "clone", "-q", "--no-local", f.repo, other.repo)
+		other.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		put(t, filepath.Join(f.repo, "dirty"), "x")
+		reject()
+		if err := os.Remove(filepath.Join(f.repo, "dirty")); err != nil {
+			t.Fatal(err)
+		}
+		orig := strings.TrimSpace(command(t, f.repo, "git", "branch", "--show-current"))
+		command(t, f.repo, "git", "switch", "-c", "other")
+		reject()
+		command(t, f.repo, "git", "switch", orig)
+		f.invoke(t, 0, "", "resume", f.id, "--answer", "milliseconds")
+	})
+	t.Run("decline after clarification", func(t *testing.T) {
+		f := setup(t, "units decline", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		f.invoke(t, 4, "milliseconds\n", "resume", f.id, "--interactive")
+		r := f.load(t)
+		if r.Outcome != "declined" || len(r.Attempts) != 2 || r.NextAction != "Start with onboarding." || command(t, f.repo, "git", "status", "--porcelain") != "" {
+			t.Fatal("expected a smaller proposal without implementation")
+		}
+	})
+	t.Run("repeat", func(t *testing.T) {
+		f := setup(t, "units units", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		if f.load(t).Outcome != "needs_review" || len(f.load(t).Attempts) != 2 {
+			t.Fatal("loop")
+		}
+	})
+	t.Run("time budget", func(t *testing.T) {
+		f := setup(t, "units format answered multi-edit", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		r1 := f.load(t)
+		if !r1.Deadline.IsZero() || r1.ActiveElapsed <= 0 {
+			t.Fatal(r1)
+		}
+		time.Sleep(125 * time.Millisecond)
+		f.invoke(t, 3, "", "resume", f.id, "--answer", "milliseconds")
+		r2 := f.load(t)
+		if !r2.Deadline.IsZero() || r2.ActiveElapsed <= r1.ActiveElapsed {
+			t.Fatal(r2)
+		}
+		time.Sleep(125 * time.Millisecond)
+		before := time.Now()
+		f.invoke(t, 0, "", "resume", f.id, "--answer", "two", "--question", "2")
+		r3 := f.load(t)
+		if r3.ActiveElapsed <= r2.ActiveElapsed || time.Since(r3.Start)-r3.ActiveElapsed < 240*time.Millisecond ||
+			r3.Deadline.Before(before.Add(30*time.Minute-r2.ActiveElapsed)) || r3.Deadline.After(time.Now().Add(30*time.Minute-r2.ActiveElapsed)) {
+			t.Fatal(r1.ActiveElapsed, r2.ActiveElapsed, r3)
+		}
+	})
+	t.Run("corrupt", func(t *testing.T) {
+		f := setup(t, "units", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		put(t, f.report, "{")
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
+		if string(read(t, f.report)) != "{" {
+			t.Fatal("overwritten")
+		}
+		f.invoke(t, 2, "", "show", "../invalid")
+	})
+	t.Run("changed commit", func(t *testing.T) {
+		f := setup(t, "units", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		old := read(t, f.report)
+		command(t, f.repo, "git", "-c", "user.name=Tests", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-qm", "new base")
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		if !bytes.Equal(old, read(t, f.report)) {
+			t.Fatal("lost paused state")
+		}
+	})
+	t.Run("expired", func(t *testing.T) {
+		f := setup(t, "units", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		r := f.load(t)
+		r.ActiveElapsed = 30 * time.Minute
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, f.report, string(b))
+		f.invoke(t, 124, "", "resume", f.id, "--answer", "milliseconds")
+		if r := f.load(t); r.Outcome != "timed_out" || len(r.Attempts) != 1 || strings.Contains(r.NextAction, "smith resume") {
+			t.Fatal("reset budget")
+		}
+	})
+	t.Run("race", func(t *testing.T) {
+		f := setup(t, "units answered sleep", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		c := exec.Command(bin, "resume", f.id, "--answer", "milliseconds")
+		c.Dir = f.repo
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Process.Signal(os.Interrupt); _ = c.Wait() }()
+		for i := 0; i < 200 && bytes.Count(read(t, f.log), []byte("\n")) < 3; i++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		if bytes.Count(read(t, f.log), []byte("\n")) != 3 {
+			t.Fatal("expected exactly one write invocation")
+		}
+	})
+}

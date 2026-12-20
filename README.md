@@ -3,7 +3,7 @@
 Smith is a Go CLI for delegating one engineering story at a time. The target is a
 draft pull request with evidence for each acceptance criterion and a human merge decision.
 
-**M1** runs one local Markdown story using Codex in a trusted, disposable
+**M2** can pause for answers and resume one local Markdown story using Codex in a trusted, disposable
 Smith checkout. Review the patch yourself. Smith never commits or publishes it.
 
 ## Try it
@@ -52,7 +52,7 @@ Criteria outside these forms need human review. Changes to tests, verification
 or policy also trigger review. Inspect the retained checkout in every case.
 
 Smith calls GPT-6 Luna for assessment and GPT-6.2 Sol for implementation, with
-up to three corrections and one 30-minute deadline. Set `SMITH_MODEL` for both
+up to three corrections and 30 minutes of active time across all attempts. Set `SMITH_MODEL` for both
 or override individually with `SMITH_ASSESS_MODEL` and `SMITH_IMPLEMENT_MODEL`.
 Spec Kit supports development. It is not invoked during a run.
 
@@ -61,14 +61,40 @@ Spec Kit supports development. It is not invoked during a run.
 | 0 | All criteria verified locally |
 | 1 | Failed or needs review. Inspect the reason and next action |
 | 2 | Invalid input |
-| 3 | Clarification needed. Revise the story and start a new run |
+| 3 | Clarification needed. Answer the pending question with `smith resume` |
 | 4 | Scope declined. Consider the smaller proposal |
 | 124 / 130 | Deadline reached / interrupted |
 
 Each started run prints a private JSON report path under the user configuration
 directory in `smith/runs/<id>/`. Elapsed durations are in nanoseconds. Token
 counts depend on provider events. Unavailable costs are null. Reports can include
-local paths, check diagnostics and story text. Keep them private.
+local paths and check diagnostics. Smith also saves the original story and
+clarification history there. Keep reports private.
+
+## Answer a question
+
+On a terminal Smith asks directly. Type an answer to continue. Blank input,
+EOF or Ctrl-C at the question leaves the run paused. With piped input, use
+`--interactive` to opt in. For unattended work use the following commands
+with the run ID printed by Smith.
+
+```sh
+"$demo/smith" run --headless docs/evaluations/m1/stories/units.md
+id=REPLACE_WITH_PRINTED_RUN_ID
+"$demo/smith" show "$id"
+"$demo/smith" resume "$id" --question 1 --answer milliseconds
+```
+
+Use `resume "$id"` on a terminal to avoid putting answers in shell history.
+An explicit answer never waits for more input. Use the printed question
+number for follow-ups. Smith stops for review on a repeated question or
+after three answers if another decision is needed. Time spent waiting for an answer
+does not count toward the active time limit.
+
+Return to the same clean checkout, branch and commit. Smith reuses the saved
+story and model assignments even if the source file or environment changes.
+A legacy report or interrupted worker cannot resume. See the
+[M2 rehearsal](specs/002-clarify-resume/quickstart.md).
 
 **Trust boundary.** Only use a trusted disposable project. Codex uses read-only
 assessment and workspace-write implementation. Build commands, tests and the
@@ -89,7 +115,7 @@ matched before editing needs review unless the change adds another occurrence.
 | --- | --- |
 | M0 · Bootstrap | Development tools, specification, governance and checks |
 | M1 · [Run one story](specs/001-run-story/spec.md) | Local result with scope decision, bounded execution and evidence |
-| M2 · Clarification | Ask, pause and resume the same run in interactive or headless mode |
+| M2 · [Clarification](specs/002-clarify-resume/spec.md) | Ask, pause and resume the same run in interactive or headless mode |
 | M3 · Verification | Managed worktrees, sandboxed execution and independent review |
 | M4 · Delivery | Draft PR, bounded CI repair and human review |
 

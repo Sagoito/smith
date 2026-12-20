@@ -55,7 +55,18 @@ Tested [Spec Kit v1.5.1](https://github.com/github/spec-kit/tree/v1.5.1) with Py
 
 The experiment required checking JSON status instead of relying on exit codes alone. This experiment covered an orderly pause. It provides no guarantee about crashes during a side effect.
 
-The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. Live Codex execution and GitHub publication remain untested.
+The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. See [live evaluation results](evaluations/m1/README.md). GitHub publication remains untested.
+
+### M2 clarification
+
+The [CLI](../specs/002-clarify-resume/contracts/cli.md) stores the original
+story and decisions in the private run report. Both terminal input and
+explicit answers use the same resume operation. Under an exclusive directory
+lock Smith checks the pending question and Git baseline, then saves the answer
+and running attempt together before reassessing read-only. An interrupted
+active attempt requires manual inspection. The implementation and retries
+receive all confirmed decisions. Verification still uses the original criteria.
+See the [design decisions](../specs/002-clarify-resume/research.md).
 
 ## Smith execution policy
 
