@@ -9,3 +9,43 @@ the check tools in that clone. Run `smith run --headless testdata/stories/docs.m
 with authenticated Codex. Check the original Git status, candidate diff and
 review report. Confirm the worker and reviewer use separate sessions. Exercise
 a sibling write and a network request in the actual command sandbox.
+
+## Reproduce the display regression
+
+Run this optional test with authenticated Codex. It makes a live model call
+and consumes quota. It uses the original units story with a confirmed answer
+and builds a small Git fixture where only the saved duration changes. The
+reviewer must reject the missing CLI output.
+
+```sh
+go test -tags=live -count=1 -timeout 3m -v -run '^TestDisplayReview$' ./internal/run
+```
+
+## Rehearsal record · 2026-12-20
+
+macOS arm64, Go 1.27.5 and Codex CLI 0.179.0-alpha.5.1. The Linux amd64
+binary was cross-compiled. The live sandbox was exercised on macOS only.
+
+- The workspace profile allowed a temporary file and blocked a sibling write
+  and external DNS lookup. An initial toolchain probe attempted a download.
+  Resolving the installed toolchain before sandbox entry fixed that failure.
+- On `f12966a` the README candidate passed the sandboxed verification target
+  and a literal count increase check. The independent session approved.
+  The original checkout stayed clean.
+- We replayed the retained [M2 candidate](../002-clarify-resume/quickstart.md)
+  against its recorded fingerprint. The initial reviewer returned uncertain
+  because it found no assertion for the JSON report. It missed the missing
+  display. After requiring a trace to the requested interface, review rejected
+  the same candidate and identified the unchanged stdout lines. The smaller
+  live regression fixture also produced a rejection. These are individual
+  observations and cannot establish a general reviewer accuracy rate.
+- A local secret scan flagged three public advisories in an experimental
+  database unpacked under the checkout. Moving that temporary database out
+  of the repository allowed the unchanged scan to pass. Smith prepares its
+  database outside the candidate in the private run directory.
+- On `4b5f85a` assessment noticed that the example already contained the
+  phrase. We answered the clarification with a request for a direct instruction
+  at the beginning of Try it. The same run resumed and created one detached
+  candidate. The original stayed clean. The sandboxed target and file check
+  passed. The independent reviewer confirmed the placement and preservation
+  of the example. Neither rehearsal patch is part of this feature.

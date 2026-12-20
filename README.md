@@ -3,8 +3,9 @@
 Smith is a Go CLI for delegating one engineering story at a time. The target is a
 draft pull request with evidence for each acceptance criterion and a human merge decision.
 
-**M2** can pause for answers and resume one local Markdown story using Codex in a trusted, disposable
-Smith checkout. Review the patch yourself. Smith never commits or publishes it.
+**M3** implements one story in a separate Git worktree. Smith runs checks
+in the Codex sandbox and asks a fresh read-only session to review the result.
+A human decides what to keep. Smith never commits or publishes the patch.
 
 ## Try it
 
@@ -51,14 +52,16 @@ assertions and literal file requirements like `README.md contains "Install Go fi
 Criteria outside these forms need human review. Changes to tests, verification
 or policy also trigger review. Inspect the retained checkout in every case.
 
-Smith calls GPT-6 Luna for assessment and GPT-6.2 Sol for implementation, with
-up to three corrections and 30 minutes of active time across all attempts. Set `SMITH_MODEL` for both
-or override individually with `SMITH_ASSESS_MODEL` and `SMITH_IMPLEMENT_MODEL`.
+Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
+A separate read-only reviewer defaults to the implementation model. Use
+`SMITH_MODEL` for all stages or set `SMITH_ASSESS_MODEL`,
+`SMITH_IMPLEMENT_MODEL` and `SMITH_REVIEW_MODEL` individually. Up to three
+implementation corrections and one review share 30 minutes of active time.
 Spec Kit supports development. It is not invoked during a run.
 
 | Exit | Result |
 | --- | --- |
-| 0 | All criteria verified locally |
+| 0 | Local evidence complete and independent review approved |
 | 1 | Failed or needs review. Inspect the reason and next action |
 | 2 | Invalid input |
 | 3 | Clarification needed. Answer the pending question with `smith resume` |
@@ -96,11 +99,32 @@ story and model assignments even if the source file or environment changes.
 A legacy report or interrupted worker cannot resume. See the
 [M2 rehearsal](specs/002-clarify-resume/quickstart.md).
 
-**Trust boundary.** Only use a trusted disposable project. Codex uses read-only
-assessment and workspace-write implementation. Build commands, tests and the
-candidate executable run on your host. Avoid unfamiliar code or sensitive workspaces.
-Offline tests use a scripted executable and a small independent fixture project.
-The [live rehearsal](specs/001-run-story/quickstart.md) is separate.
+## Inspect a candidate
+
+For an actionable story, Smith prints the retained worktree path as `Candidate:`.
+Retrieve it again with `smith show "$id"`. From the source repository, set
+`candidate` to that path and inspect both tracked and new files.
+
+```sh
+git -C "$candidate" status --short
+git -C "$candidate" diff HEAD
+```
+
+Save the edits you want to keep before cleanup. Once the candidate is clean,
+remove it with `git worktree remove "$candidate"`. Keep the private run report
+if you want the evidence and verdict. Review is tied to the checked contents.
+Further edits require fresh verification.
+
+**Trust boundary.** Use only trusted Smith projects. The worktree shares Git
+metadata with the source. Assessment and review run read-only. Implementation
+uses workspace write access. Verification requires `codex sandbox -P :workspace`
+and the installed Go toolchain. Smith downloads the vulnerability database
+before running checks so they can run without direct network access. The sandbox
+limits writes but can read files outside the worktree. Keep sensitive data
+away from the host. A missing sandbox blocks verification.
+
+See the [M3 rehearsal](specs/003-verify-story/quickstart.md) for the live
+review regression and the limits of scripted tests.
 
 ## Engineering evaluations
 
@@ -116,7 +140,7 @@ matched before editing needs review unless the change adds another occurrence.
 | M0 · Bootstrap | Development tools, specification, governance and checks |
 | M1 · [Run one story](specs/001-run-story/spec.md) | Local result with scope decision, bounded execution and evidence |
 | M2 · [Clarification](specs/002-clarify-resume/spec.md) | Ask, pause and resume the same run in interactive or headless mode |
-| M3 · Verification | Managed worktrees, sandboxed execution and independent review |
+| M3 · [Verification](specs/003-verify-story/spec.md) | Managed worktrees, sandboxed execution and independent review |
 | M4 · Delivery | Draft PR, bounded CI repair and human review |
 
 Use Smith for its own development as each capability becomes reliable.
