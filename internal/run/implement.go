@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const implementation = `Implement only the supplied story in this checkout, without committing or publishing. Do not delegate. Host verification runs separately, including acceptance tests of the requested behavior. Keep the patch minimal. Any edits to tests, CI or policy require human review. Do not weaken existing checks. If the task requires changing verification, explain why, what coverage changes and how to reproduce. Return decision actionable with summary and verification observations, empty strings for irrelevant fields. Story:
+const implementation = `Implement only the supplied story in this checkout, without committing or publishing. Do not delegate. Preserve the original user-visible outcome when applying decisions. Check the behavior at the interface named in the story, including what the user actually sees. Preserve unrelated storage formats and contracts. Add focused regression coverage for changed behavior. Describe what you observed or what remains unverified. Host checks run separately and may only cover part of the story. Keep the patch minimal. Any edits to tests, CI or policy require human review. Do not weaken existing checks. If the task requires changing verification, explain why, what coverage changes and how to reproduce. Return decision actionable with summary and verification observations, empty strings for irrelevant fields. Story:
 `
 
 func (r *Report) implement(ctx context.Context, s Story, raw, model string) error {
