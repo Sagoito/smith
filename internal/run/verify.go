@@ -1,0 +1,181 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"smith/internal/process"
+	"strings"
+)
+
+func (r *Report) check(ctx context.Context, n int, hash, label, name string, args ...string) (Check, error) {
+	c := Check{ID: fmt.Sprintf("%d-%s", n, label), Attempt: n, Command: strings.Join(append([]string{name}, args...), " "), Fingerprint: hash}
+	out, err := process.Exec(ctx, "", name, args...)
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			return c, err
+		}
+		c.Exit = exit.ExitCode()
+		out = append(out, exit.Stderr...)
+	}
+	c.Diagnostic = bounded(string(out))
+	r.Checks = append(r.Checks, c)
+	return c, nil
+}
+func bounded(s string) string {
+	if len(s) > 2048 {
+		return "…" + s[len(s)-2048:]
+	}
+	return s
+}
+
+func (r *Report) review(reason string) {
+	r.Outcome = "needs_review"
+	r.Reason = reason
+	r.NextAction = "Review the retained patch and unverified criteria manually."
+}
+func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []assertion, n int) error {
+	r.LastStage = "verification"
+	r.Evidence = nil
+	paths, hash, err := changes(ctx)
+	if err != nil {
+		return err
+	}
+	r.ChangedPaths = paths
+	head, err := git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if head != r.BaseCommit {
+		return fmt.Errorf("HEAD changed during run")
+	}
+	for _, p := range paths {
+		if protected(p) {
+			r.review("verification or policy change: " + p)
+			return nil
+		}
+	}
+	if !b.intact() {
+		r.review("verification tools changed")
+		return nil
+	}
+	if len(paths) == 0 {
+		return fmt.Errorf("no changes to verify")
+	}
+	gate, err := r.check(ctx, n, hash, "verify", "make", "-f", filepath.Join(b.dir, "Makefile"), "BIN="+b.dir, "verify")
+	if err != nil {
+		return err
+	}
+	if gate.Exit != 0 {
+		return checkFailure("make verify", gate.Diagnostic)
+	}
+	var flags []Check
+	relevant := false
+	for i, a := range checks {
+		e := Evidence{CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: s.Criteria[i], Expected: a.want, Outcome: "verified"}
+		switch a.kind {
+		case "file":
+			e.Reference = a.path
+			e.CheckID = fmt.Sprintf("%d-file-%d", n, i)
+			for _, p := range paths {
+				if p == a.path {
+					relevant = true
+				}
+			}
+			data, err := readLocal(a.path)
+			if err != nil || !a.matches(string(data)) {
+				e.Outcome = "failed"
+				e.Observed = "literal missing"
+			} else {
+				e.Observed = "found " + a.want
+			}
+			c := Check{ID: e.CheckID, Command: "read " + a.path, Attempt: n, Fingerprint: hash, Diagnostic: e.Observed}
+			if e.Outcome == "failed" {
+				c.Exit = 1
+			}
+			r.Checks = append(r.Checks, c)
+		case "count", "usage":
+			for _, p := range paths {
+				if strings.HasSuffix(p, ".go") {
+					relevant = true
+				}
+			}
+			if flags == nil {
+				bin := filepath.Join(b.dir, "candidate")
+				build, err := r.check(ctx, n, hash, "build", "go", "build", "-o", bin, ".")
+				if err != nil {
+					return err
+				}
+				if build.Exit != 0 {
+					return checkFailure("build", build.Diagnostic)
+				}
+				for _, flag := range []string{"-h", "--help"} {
+					c, err := r.check(ctx, n, hash, flag, bin, flag)
+					if err != nil {
+						return err
+					}
+					flags = append(flags, c)
+				}
+			}
+			for _, c := range flags {
+				obs := e
+				obs.CheckID = c.ID
+				obs.Reference = c.Command
+				obs.Observed = fmt.Sprintf("exit %d: %s", c.Exit, c.Diagnostic)
+				if c.Exit != 0 || !a.matches(c.Diagnostic) {
+					obs.Outcome = "failed"
+				}
+				if strings.HasPrefix(c.Diagnostic, "…") {
+					obs.Outcome = "needs_review"
+				}
+				r.Evidence = append(r.Evidence, obs)
+			}
+			continue
+		default:
+			e.Outcome = "needs_review"
+			e.Observed = "no trusted assertion"
+		}
+		r.Evidence = append(r.Evidence, e)
+	}
+	_, after, err := changes(ctx)
+	if err != nil {
+		return err
+	}
+	head, err = git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if after != hash || head != r.BaseCommit || !b.intact() {
+		return fmt.Errorf("tested contents changed")
+	}
+	for _, e := range r.Evidence {
+		if e.Outcome == "needs_review" {
+			r.review(e.CriterionID + ": " + e.Observed)
+			return nil
+		}
+	}
+	for _, e := range r.Evidence {
+		if e.Outcome == "failed" {
+			return checkFailure(e.Criterion, e.Observed)
+		}
+	}
+	if !relevant {
+		r.review("no relevant change")
+		return nil
+	}
+	r.Outcome = "completed"
+	r.Reason = "all criteria verified locally"
+	return nil
+}
+func readLocal(path string) ([]byte, error) {
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile(path)
+}

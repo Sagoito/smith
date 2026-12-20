@@ -1,0 +1,84 @@
+// Scripted subprocess for offline CLI tests. Never delegates to a model.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func write(p, s string) { must(os.WriteFile(p, []byte(s), 0600)) }
+func option(name string) string {
+	for i, a := range os.Args {
+		if a == name {
+			return os.Args[i+1]
+		}
+	}
+	panic(name)
+}
+func main() {
+	b, err := io.ReadAll(os.Stdin)
+	must(err)
+	log := os.Getenv("FAKE_LOG")
+	old, _ := os.ReadFile(log)
+	n := strings.Count(string(old), "\n")
+	steps := strings.Fields(os.Getenv("FAKE_STEPS"))
+	if n >= len(steps) {
+		panic("unexpected call")
+	}
+	step := steps[n]
+	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
+	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
+	switch step {
+	case "assess":
+	case "clarify":
+		result["decision"] = "clarify"
+		result["question"] = "What retention period?"
+	case "decline":
+		result["decision"] = "declined"
+		result["proposal"] = "Start with onboarding."
+	case "fail":
+		fmt.Fprintln(os.Stderr, "model unavailable")
+		os.Exit(1)
+	case "bad":
+		write(option("-o"), "{")
+		return
+	case "docs", "retry", "weak", "sleep":
+		if step == "retry" && !strings.Contains(string(b), "Install Go first") {
+			panic("missing feedback")
+		}
+		write("README.md", "Install Go first")
+		if step == "weak" {
+			write("Makefile", "verify:\n\ttouch unsafe\n")
+		}
+		if step == "sleep" {
+			must(exec.Command("sleep", "60").Run())
+		}
+	case "wrong":
+		write("README.md", "unrelated")
+	case "help", "duplicate", "broken":
+		line := "Usage: smith doctor / go run . doctor"
+		if step == "duplicate" {
+			line += " / go run . doctor"
+		}
+		code := "package main\nimport (\"fmt\"; \"os\")\nfunc main(){_ = os.Args;"
+		if step == "broken" {
+			code += "if os.Args[1]==\"-h\" {os.Exit(1)};"
+		}
+		write("main.go", code+"fmt.Println("+fmt.Sprintf("%q", line)+")}")
+	default:
+		panic(step)
+	}
+	data, err := json.Marshal(result)
+	must(err)
+	write(option("-o"), string(data))
+	fmt.Println(`{"type":"turn.completed"}`)
+}

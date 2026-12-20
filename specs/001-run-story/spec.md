@@ -59,12 +59,12 @@ identifies the missing choice.
 - **FR-003** Preserve a distinct run identity, outcome, files changed and available evidence.
 - **FR-004** Use a default model with optional assignments per responsibility. Retain the assignment on retry. Stop if unavailable.
 - **FR-005** Perform fixed operations without model calls. Stop within 30 active minutes. Count no human waiting time.
-- **FR-006** Return success only for completed local work with evidence for every criterion. Never publish or merge in this milestone.
+- **FR-006** Return success only for completed local work with evidence for every criterion. Return needs_review for subjective or unverified criteria and verification changes, preserving the patch. Never publish or merge in this milestone.
 - **FR-007** Report each stage’s assignment, outcome, duration, call count and available token usage locally. Estimate cost only from reliable prices and usage.
 
 ### Key Entities
 
-A story describes the requested outcome. A run records one attempt. Evidence links
+A story describes the requested outcome. A run covers the whole story. A stage can have several attempts. Each launch of the coding agent counts as one invocation. Evidence links
 a criterion to an observable result.
 
 ## Success Criteria *(mandatory)*
@@ -75,7 +75,7 @@ a criterion to an observable result.
 - **SC-002** Both the ambiguous and oversized examples leave project files unchanged and give distinct reasons for stopping.
 - **SC-003** Empty input makes zero agent calls. With distinct assigned models, each exercised stage uses its assignment. An unavailable assignment triggers zero fallback calls.
 - **SC-004** A forced timeout stops work at the configured deadline. No pause, failure or incomplete result appears as success.
-- **SC-005** A two-attempt run reports two calls to the same assigned model. Missing prices yield an unavailable estimate. Missing token counts never appear as zero.
+- **SC-005** Two implementation attempts in one run report two implementation calls to the same assigned model. Missing prices yield an unavailable estimate. Missing token counts never appear as zero.
 
 ## Assumptions
 

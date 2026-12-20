@@ -1,0 +1,9 @@
+{
+ "type":"object","additionalProperties":false,
+ "properties":{
+  "decision":{"type":"string","enum":["actionable","clarify","declined"]},
+  "reason":{"type":"string"},"question":{"type":"string"},"proposal":{"type":"string"},
+  "summary":{"type":"string"},"verification":{"type":"string"}
+ },
+ "required":["decision","reason","question","proposal","summary","verification"]
+}
