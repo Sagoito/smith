@@ -1,17 +1,20 @@
 package run
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"smith/internal/process"
 )
 
 type baseline struct {
-	dir    string
-	hashes map[string][32]byte
+	dir, goRoot string
+	hashes      map[string][32]byte
 }
 
 func protected(path string) bool {
@@ -34,8 +37,13 @@ func digest(path string) ([32]byte, error) {
 	copy(sum[:], h.Sum(nil))
 	return sum, err
 }
-func snapshot(dir string) (baseline, error) {
+func snapshot(ctx context.Context, dir string) (baseline, error) {
 	b := baseline{dir: dir, hashes: make(map[string][32]byte)}
+	root, err := process.Exec(ctx, "", "go", "env", "GOROOT")
+	if err != nil {
+		return b, fmt.Errorf("resolve Go toolchain: %w", err)
+	}
+	b.goRoot = strings.TrimSpace(string(root))
 	tools, err := os.ReadDir(".smith/bin")
 	if err != nil && !os.IsNotExist(err) {
 		return b, err
@@ -60,7 +68,11 @@ func snapshot(dir string) (baseline, error) {
 				}
 			}
 		}
-		b.hashes[name] = sha256.Sum256(data)
+		source, err := filepath.Abs(name)
+		if err != nil {
+			return b, err
+		}
+		b.hashes[source] = sha256.Sum256(data)
 		if err = os.WriteFile(filepath.Join(dir, filepath.Base(name)), data, 0500); err != nil {
 			return b, err
 		}

@@ -85,7 +85,7 @@ func (r *Report) Pending() error {
 	if r.Outcome != "needs_clarification" || r.LastStage != "assessment" || len(r.Clarifications) == 0 || len(r.Clarifications) > maxQuestions {
 		return errors.New("only a saved clarification can resume")
 	}
-	if r.ActiveElapsed <= 0 || r.BaseCommit == "" || r.Workspace == "" || r.Branch == "" || r.Models.Assess == "" || r.Models.Implement == "" || len(r.Attempts) != len(r.Clarifications) {
+	if r.ActiveElapsed <= 0 || r.BaseCommit == "" || r.Workspace == "" || r.Branch == "" || r.Models.Assess == "" || r.Models.Implement == "" || r.Models.Review == "" || r.Candidate != "" || len(r.Attempts) != len(r.Clarifications) {
 		return errors.New("incomplete or legacy pause, start a new run")
 	}
 	for i, c := range r.Clarifications {

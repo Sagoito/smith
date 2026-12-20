@@ -16,12 +16,15 @@ import (
 //go:embed schemas/result.json
 var schema []byte
 
+//go:embed schemas/review.json
+var reviewSchema []byte
+
 type Result struct {
 	Decision, Reason, Question, Proposal, Summary, Verification string
 	Tokens                                                      map[string]int64 `json:"-"`
 }
 
-func Invoke(ctx context.Context, dir, model, mode, prompt string) (Result, error) {
+func Invoke(ctx context.Context, dir, stage, model, mode, prompt string) (Result, error) {
 	var r Result
 	tmp, err := os.MkdirTemp(dir, "codex-")
 	if err != nil {
@@ -29,7 +32,11 @@ func Invoke(ctx context.Context, dir, model, mode, prompt string) (Result, error
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	spec, last := filepath.Join(tmp, "schema.json"), filepath.Join(tmp, "result.json")
-	if err = os.WriteFile(spec, schema, 0600); err != nil {
+	contract := schema
+	if stage == "review" {
+		contract = reviewSchema
+	}
+	if err = os.WriteFile(spec, contract, 0600); err != nil {
 		return r, err
 	}
 	out, err := process.Exec(ctx, prompt, "codex", "-a", "never", "exec", "--ignore-user-config", "--ephemeral", "--json", "-m", model, "--sandbox", mode, "--output-schema", spec, "-o", last, "-")
@@ -68,6 +75,12 @@ func Invoke(ctx context.Context, dir, model, mode, prompt string) (Result, error
 	var fields map[string]*string
 	if json.Unmarshal(b, &fields) != nil || json.Unmarshal(b, &r) != nil {
 		return r, fmt.Errorf("invalid Codex result")
+	}
+	if stage == "review" {
+		if len(fields) != 2 || strings.TrimSpace(r.Reason) == "" || (r.Decision != "approve" && r.Decision != "reject" && r.Decision != "uncertain") {
+			return r, fmt.Errorf("invalid review response")
+		}
+		return r, nil
 	}
 	for _, key := range []string{"decision", "question", "proposal", "reason", "summary", "verification"} {
 		if fields[key] == nil {

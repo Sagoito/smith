@@ -62,6 +62,11 @@ func (r *Report) advance(parent context.Context, start time.Time, story Story, a
 		}
 		stop()
 	}
+	if r.Candidate != "" {
+		if restoreErr := os.Chdir(r.Workspace); restoreErr != nil {
+			err = fmt.Errorf("restore source checkout: %w", restoreErr)
+		}
+	}
 	if ctx.Err() != nil {
 		r.NextAction = ""
 	}
@@ -105,6 +110,12 @@ func (r *Report) Exit() int {
 }
 func (r *Report) Print(out io.Writer) {
 	_, _ = fmt.Fprintf(out, "%s %s: %s\n", r.ID, r.Outcome, r.Reason)
+	if r.Candidate != "" {
+		_, _ = fmt.Fprintln(out, "Candidate:", r.Candidate)
+	}
+	if r.Review != nil {
+		_, _ = fmt.Fprintf(out, "Review: %s (%s)\n", r.Review.Decision, r.Review.Reason)
+	}
 	if r.NextAction != "" {
 		_, _ = fmt.Fprintln(out, r.NextAction)
 	}
@@ -198,7 +209,7 @@ func (r *Report) call(ctx context.Context, stage, model, mode, prompt string) (c
 		return codex.Result{}, err
 	}
 	start := time.Now()
-	res, err := codex.Invoke(ctx, r.dir, model, mode, prompt)
+	res, err := codex.Invoke(ctx, r.dir, stage, model, mode, prompt)
 	a.Elapsed = time.Since(start)
 	a.Tokens = res.Tokens
 	a.Outcome = "completed"

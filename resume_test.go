@@ -67,6 +67,7 @@ func TestResume(t *testing.T) {
 	t.Setenv("PATH", base+":"+os.Getenv("PATH"))
 	t.Setenv("SMITH_ASSESS_MODEL", "original-read")
 	t.Setenv("SMITH_IMPLEMENT_MODEL", "original-edit")
+	t.Setenv("SMITH_REVIEW_MODEL", "original-review")
 	setup := func(t *testing.T, steps, criterion string) *fixture {
 		tmp := t.TempDir()
 		f := &fixture{bin: bin, repo: filepath.Join(tmp, "checkout"), story: filepath.Join(tmp, "story.md"), log: filepath.Join(tmp, "log")}
@@ -84,9 +85,9 @@ func TestResume(t *testing.T) {
 	}
 	const literal = `README.md contains "milliseconds".`
 	t.Run("headless", func(t *testing.T) {
-		f := setup(t, "units answered wrong resumed-retry", literal)
+		f := setup(t, "units answered wrong resumed-retry units-review", literal)
 		f.invoke(t, 3, "ignored\n", "run", f.story, "--headless")
-		if f.load(t).Outcome != "needs_clarification" || command(t, f.repo, "git", "status", "--porcelain") != "" {
+		if f.load(t).Candidate != "" || f.load(t).Outcome != "needs_clarification" || command(t, f.repo, "git", "status", "--porcelain") != "" {
 			t.Fatal("pause")
 		}
 		if !strings.Contains(f.invoke(t, 0, "", "show", f.id), "Milliseconds or seconds?") {
@@ -97,38 +98,42 @@ func TestResume(t *testing.T) {
 		}
 		t.Setenv("SMITH_ASSESS_MODEL", "different")
 		t.Setenv("SMITH_IMPLEMENT_MODEL", "different")
+		t.Setenv("SMITH_REVIEW_MODEL", "different")
 		f.invoke(t, 0, "", "resume", f.id, "--answer", "milliseconds")
 		r := f.load(t)
-		if r.Outcome != "completed" || len(r.Attempts) != 4 || len(r.Evidence) != 1 {
+		if r.Outcome != "completed" || len(r.Attempts) != 5 || len(r.Evidence) != 1 {
 			t.Fatal(r)
+		}
+		if strings.Count(command(t, f.repo, "git", "worktree", "list", "--porcelain"), "worktree ") != 2 || command(t, f.repo, "git", "status", "--porcelain") != "" {
+			t.Fatal("worktree reuse or isolation failed")
 		}
 		before := read(t, f.report)
 		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
 		if !bytes.Equal(before, read(t, f.report)) {
 			t.Fatal("replayed run")
 		}
-		if string(read(t, f.log)) != "original-read read-only\noriginal-read read-only\noriginal-edit workspace-write\noriginal-edit workspace-write\n" {
+		if string(read(t, f.log)) != "original-read read-only\noriginal-read read-only\noriginal-edit workspace-write\noriginal-edit workspace-write\noriginal-review read-only\n" {
 			t.Fatal("assignments changed")
 		}
 	})
 	t.Run("units", func(t *testing.T) {
-		f := setup(t, "units resolved second-edit", literal)
+		f := setup(t, "units resolved second-edit reject", literal)
 		f.story, _ = filepath.Abs("docs/evaluations/m1/stories/units.md")
 		f.invoke(t, 3, "", "run", "--headless", f.story)
 		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
-		if f.load(t).Outcome != "needs_review" || string(read(t, filepath.Join(f.repo, "README.md"))) != "seconds" {
+		if f.load(t).Outcome != "needs_review" || string(read(t, filepath.Join(f.load(t).Candidate, "README.md"))) != "seconds" || string(read(t, filepath.Join(f.repo, "README.md"))) != "initial" {
 			t.Fatal("wrong unit or status")
 		}
 	})
 	t.Run("interactive", func(t *testing.T) {
-		f := setup(t, "units format answered multi-edit", literal)
+		f := setup(t, "units format answered multi-edit units-review", literal)
 		out := f.invoke(t, 0, "milliseconds\ntwo\n", "run", "--interactive", f.story)
 		if strings.Count(out, "Milliseconds or seconds?") != 1 || strings.Count(out, "How many decimals?") != 1 {
 			t.Fatal(out)
 		}
 	})
 	t.Run("EOF and stale", func(t *testing.T) {
-		f := setup(t, "units format answered multi-edit", literal)
+		f := setup(t, "units format answered multi-edit units-review", literal)
 		f.invoke(t, 3, "", "run", "--interactive", f.story)
 		before := read(t, f.report)
 		f.invoke(t, 3, " \n", "resume", f.id, "--interactive")
@@ -141,7 +146,7 @@ func TestResume(t *testing.T) {
 		f.invoke(t, 0, "", "resume", f.id, "--question", "2", "--answer", "two")
 	})
 	t.Run("checkout", func(t *testing.T) {
-		f := setup(t, "units answered units-edit", literal)
+		f := setup(t, "units answered units-edit units-review", literal)
 		f.invoke(t, 3, "", "run", f.story)
 		before := read(t, f.report)
 		reject := func() {
@@ -183,7 +188,7 @@ func TestResume(t *testing.T) {
 		}
 	})
 	t.Run("time budget", func(t *testing.T) {
-		f := setup(t, "units format answered multi-edit", literal)
+		f := setup(t, "units format answered multi-edit units-review", literal)
 		f.invoke(t, 3, "", "run", f.story)
 		r1 := f.load(t)
 		if !r1.Deadline.IsZero() || r1.ActiveElapsed <= 0 {

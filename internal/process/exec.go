@@ -1,9 +1,12 @@
 package process
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -11,6 +14,35 @@ import (
 
 // Exec gives the whole command tree the same cancellation boundary.
 func Exec(ctx context.Context, input string, name string, args ...string) ([]byte, error) {
+	return execute(ctx, input, nil, name, args...)
+}
+
+// Sandbox runs a verification command under the workspace profile. Require a
+// startup marker so launcher failures never become implementation retries.
+func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) ([]byte, error) {
+	const marker = "smith-check-started\n"
+	command := []string{"sandbox", "-P", ":workspace", "--", "/bin/sh", "-c", `printf 'smith-check-started\n'; exec "$@"`, "smith-check", name}
+	env := []string{
+		"TMPDIR=" + scratch,
+		"HOME=" + scratch,
+		"PATH=" + filepath.Join(goRoot, "bin") + ":" + os.Getenv("PATH"),
+		"XDG_CACHE_HOME=" + scratch,
+	}
+	out, err := execute(ctx, "", env, "codex", append(command, args...)...)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	data, started := bytes.CutPrefix(out, []byte(marker))
+	if !started {
+		if exit, ok := err.(*exec.ExitError); ok {
+			return nil, fmt.Errorf("sandbox startup: %w: %.300s", err, exit.Stderr)
+		}
+		return nil, fmt.Errorf("sandbox did not start check: %v", err)
+	}
+	return data, err
+}
+
+func execute(ctx context.Context, input string, env []string, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = strings.NewReader(input)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -23,6 +55,7 @@ func Exec(ctx context.Context, input string, name string, args ...string) ([]byt
 			cmd.Env = append(cmd.Env, v)
 		}
 	}
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		return out, ctx.Err()

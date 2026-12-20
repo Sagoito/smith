@@ -14,7 +14,13 @@ type Clarification struct {
 	Question string
 	Answer   string
 }
+type Review struct {
+	Decision, Reason, Fingerprint string
+}
+
 type Report struct {
+	Candidate                                              string
+	Review                                                 *Review
 	Story, Workspace, Branch                               string
 	Models                                                 codex.Models
 	Clarifications                                         []Clarification

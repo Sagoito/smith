@@ -1,0 +1,21 @@
+# Tasks: Verify a story
+
+## Setup and foundations
+- [ ] T001 Extend assignments and the verdict schema in `internal/codex`. Extend `internal/run/report.go` and scripted dispatch in `testdata/fake-codex/main.go`.
+
+## US1 · Separate workspace
+- [ ] T002 [US1] Test retained edits and pause behavior in `resume_test.go` and `run_test.go`. Allocate after assessment in `internal/run/implement.go`, preserving cancellation evidence and trusted inputs in `internal/run/baseline.go`.
+
+## US2 · Bounded verification
+- [ ] T003 [US2] Exercise sandbox failure in `run_test.go`. Route every command through `internal/process` in `internal/run/verify.go` and support an offline scanner in `Makefile`.
+
+## US3 · Independent evidence
+- [ ] T004 [US3] Test rejection, incomplete evidence, drift and resolved decisions in `run_test.go` and `resume_test.go`. Implement `internal/run/review.go` and gate completion.
+
+## Validation
+- [ ] T005 Update `README.md` and `docs/architecture.md`, verify using the live sandbox and record results in `specs/003-verify-story/quickstart.md`.
+
+## Dependencies
+
+Build in sequence. Each story uses the shared CLI fixture and depends on the
+previous step. Run focused tests during each step and the full suite at handoff.
