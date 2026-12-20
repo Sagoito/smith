@@ -38,6 +38,29 @@ func main() {
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
+	case "units", "format":
+		result["decision"] = "clarify"
+		result["question"] = "Milliseconds or seconds?"
+		if step == "format" {
+			result["question"] = "How many decimals?"
+		}
+	case "answered", "resolved", "units-edit", "second-edit", "multi-edit", "resumed-retry":
+		answer := "milliseconds"
+		if step == "resolved" || step == "second-edit" {
+			answer = "seconds"
+		}
+		if !strings.Contains(string(b), "Q1: Milliseconds or seconds?\nA1: "+answer+"\n") {
+			panic("missing explicit choice")
+		}
+		if step == "multi-edit" && !strings.Contains(string(b), "Q2: How many decimals?\nA2: two\n") {
+			panic("missing later choice")
+		}
+		if step == "resumed-retry" && !strings.Contains(string(b), "Host check failed") {
+			panic("missing diagnostic")
+		}
+		if step != "answered" && step != "resolved" {
+			write("README.md", answer)
+		}
 	case "assess":
 	case "clarify":
 		result["decision"] = "clarify"

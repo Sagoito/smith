@@ -6,10 +6,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"smith/internal/codex"
 	"time"
 )
 
+type Clarification struct {
+	Question string
+	Answer   string
+}
 type Report struct {
+	Story, Workspace, Branch                               string
+	Models                                                 codex.Models
+	Clarifications                                         []Clarification
+	ActiveElapsed                                          time.Duration
 	Summary, Verification                                  string
 	ID, BaseCommit, Outcome, LastStage, Reason, NextAction string
 	Start, Deadline                                        time.Time
@@ -34,25 +43,33 @@ type Check struct {
 }
 type Evidence struct{ CriterionID, Criterion, CheckID, Expected, Observed, Outcome, Reference string }
 
-func newReport(start, deadline time.Time) (*Report, error) {
+func runDir(id string) (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	id := rand.Text()
+
 	dir := filepath.Join(base, "smith", "runs", id)
 	cwd, err := os.Getwd()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if rel, e := filepath.Rel(cwd, dir); e != nil || filepath.IsLocal(rel) {
-		return nil, fmt.Errorf("reports must be outside checkout")
+		return "", fmt.Errorf("reports must be outside checkout")
+	}
+	return dir, nil
+}
+func newReport(start, deadline time.Time) (*Report, error) {
+	id := rand.Text()
+	dir, err := runDir(id)
+	if err != nil {
+		return nil, err
 	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
 	r := &Report{ID: id, Start: start, Deadline: deadline, LastStage: "intake", Outcome: "running", dir: dir}
-	return r, r.save()
+	return r, nil
 }
 func (r *Report) path() string { return filepath.Join(r.dir, "report.json") }
 func (r *Report) save() error {
