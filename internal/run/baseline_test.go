@@ -1,0 +1,65 @@
+package run
+
+import (
+	"os"
+	"testing"
+)
+
+func TestTools(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(".smith/bin", 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, value string) {
+		if err := os.WriteFile(name, []byte(value), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Makefile", "verify:\n\ttrue")
+	write(".smith/bin/tool", "original")
+	b, err := snapshot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(".smith/bin/tool", "edited")
+	if b.intact() {
+		t.Fatal("changed tool")
+	}
+	for _, name := range []string{"Makefile", ".github/workflows/test.yml", "main_test.go", "go.mod"} {
+		if !protected(name) {
+			t.Fatal(name)
+		}
+	}
+}
+
+func TestVerificationRejectsStalePatch(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for name, body := range map[string]string{"Makefile": "verify:\n\t@echo extra >> README.md\n", "README.md": "baseline"} {
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=Smith", "-c", "user.email=test@example.org", "commit", "-qm", "fixture"}} {
+		if _, err := git(t.Context(), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := git(t.Context(), "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := snapshot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile("README.md", []byte("expected"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := Report{BaseCommit: base}
+	story := Story{Criteria: []string{`README.md contains "expected"`}}
+	err = r.verify(t.Context(), b, story, []assertion{bind(story.Criteria[0])}, 1)
+	if err == nil || err.Error() != "tested contents changed" {
+		t.Fatalf("expected stale patch rejection, got %v", err)
+	}
+}

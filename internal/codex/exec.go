@@ -1,0 +1,78 @@
+package codex
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"smith/internal/process"
+	"strings"
+)
+
+//go:embed schemas/result.json
+var schema []byte
+
+type Result struct {
+	Decision, Reason, Question, Proposal, Summary, Verification string
+	Tokens                                                      map[string]int64 `json:"-"`
+}
+
+func Invoke(ctx context.Context, dir, model, mode, prompt string) (Result, error) {
+	var r Result
+	tmp, err := os.MkdirTemp(dir, "codex-")
+	if err != nil {
+		return r, err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	spec, last := filepath.Join(tmp, "schema.json"), filepath.Join(tmp, "result.json")
+	if err = os.WriteFile(spec, schema, 0600); err != nil {
+		return r, err
+	}
+	out, err := process.Exec(ctx, prompt, "codex", "-a", "never", "exec", "--ignore-user-config", "--ephemeral", "--json", "-m", model, "--sandbox", mode, "--output-schema", spec, "-o", last, "-")
+	var failure string
+	for line := range bytes.Lines(out) {
+		var e struct {
+			Type    string
+			Usage   map[string]int64
+			Message string
+		}
+		if json.Unmarshal(line, &e) != nil {
+			return r, fmt.Errorf("invalid Codex event")
+		}
+		switch e.Type {
+		case "turn.completed":
+			r.Tokens = e.Usage
+		case "turn.failed":
+			failure = "turn failed"
+		case "error":
+			failure = e.Message
+		}
+	}
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && failure == "" {
+			failure = strings.TrimSpace(string(exit.Stderr))
+		}
+		return r, fmt.Errorf("codex %s: %w %.300s", model, err, failure)
+	}
+	if failure != "" {
+		return r, fmt.Errorf("codex %s: %.300s", model, failure)
+	}
+	b, err := os.ReadFile(last)
+	if err != nil {
+		return r, err
+	}
+	var fields map[string]*string
+	if json.Unmarshal(b, &fields) != nil || json.Unmarshal(b, &r) != nil {
+		return r, fmt.Errorf("invalid Codex result")
+	}
+	for _, key := range []string{"decision", "question", "proposal", "reason", "summary", "verification"} {
+		if fields[key] == nil {
+			return r, fmt.Errorf("missing result field %s", key)
+		}
+	}
+	return r, nil
+}

@@ -6,3 +6,7 @@
 .env.*
 /smith
 .DS_Store
+
+*.test
+*.out
+*.exe

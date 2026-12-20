@@ -6,20 +6,20 @@
 
 | Component | Responsibility |
 | --- | --- |
-| Go CLI | Create or reopen the task worktree, invoke Spec Kit, interpret its status, collect evidence and publish the PR. |
-| Spec Kit | Maintain the constitution and feature artifacts. Use its workflow runner for step order, saved progress and review gates where the pilot confirms the behavior. |
+| Go CLI | Own the run, invoke Codex directly and collect evidence. Later milestones add worktrees and PR delivery. |
+| Spec Kit | Maintain the constitution, specs, plans and tasks during development. Go owns M1 execution. |
 | Codex CLI | Investigate, plan, implement and explain decisions. Use a fresh invocation for review. |
 | Git worktree and Codex sandbox | Separate task files and restrict agent commands. Keep branch creation and publication with the host. |
 | Human reviewer | Resolve material ambiguity, review the final diff and decide whether to merge. |
 
-Go fits a CLI supervising external processes. Keep provider flags and event formats at the integration boundary. Let Spec Kit dispatch Codex where possible. Add a direct adapter only for a demonstrated gap. Avoid a second workflow database or a second scheduler.
+Go fits a CLI supervising external processes. Keep provider flags and event formats at the integration boundary. Call Codex directly for structured outcomes and usage. See the [M1 decision](../specs/001-run-story/research.md). Avoid a second workflow database or a second scheduler.
 
-## First run
+## Target lifecycle across M1–M4
 
 1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Verify that Spec Kit's feature setup respects the chosen branch before enabling unattended execution.
 2. **Investigate.** Read the constitution, repository instructions, relevant specs, code and tests. Let the agent choose additional sources. Record a reusable decision once, close to the code or rule it affects.
 3. **Clarify when needed.** If plausible interpretations change user-visible behavior, data retention or permissions, pause with a specific question. Record the answer in the spec. For reversible implementation choices, document the assumption and proceed.
-4. **Build.** Use Spec Kit's spec, plan, tasks and implementation steps. The engineer can inspect intermediate artifacts without routinely approving them.
+4. **Build.** Use the available Spec Kit artifacts as project context. Go dispatches implementation directly. The engineer can inspect intermediate artifacts without routinely approving them.
 5. **Verify.** Run formatting checks, `go vet ./...` and `go test ./...` against the proposed revision. Ask a fresh Codex session to compare the story, clarifications, diff and check results. Each criterion needs a test or reproducible observation. Missing evidence blocks readiness. A model's verdict cannot override a failed check.
 6. **Publish.** Confirm the checked revision is still current. Create or update one PR for the branch. Include decisions, evidence and unresolved risks. After review changes, rerun verification before marking it ready again.
 
@@ -41,7 +41,7 @@ Record human interventions, repeated questions, failed checks and accepted chang
 
 ## Trust boundary
 
-Start with our own trusted repository. A worktree separates files. It shares Git metadata, and host commands such as Go tests execute outside Codex's sandbox. Keep publishing credentials outside agent commands. Before accepting unfamiliar repositories, isolate the entire build and test path. Treat changes to verification scripts and workflow definitions as review-sensitive.
+Start with our own trusted repository. A worktree separates files. It shares Git metadata, and host commands such as Go tests execute outside Codex's sandbox. Keep publishing credentials outside agent commands. Before accepting unfamiliar repositories, isolate the entire build and test path. Agents may propose verification improvements. Preserve the baseline outside worker control, route proposed verification changes to human review in M1.
 
 ## Spec Kit feasibility check
 
@@ -53,9 +53,9 @@ Tested [Spec Kit v1.5.1](https://github.com/github/spec-kit/tree/v1.5.1) with Py
 | Resume the same run with approval | 0 | completed | Each marker exactly once |
 | First step exits 7 on a new run | 1 | failed | No additional markers |
 
-Read the JSON status, run ID and current step. Treat unknown or malformed output as an error. A completed workflow still needs a verified revision before publication. This experiment covered an orderly pause. It provides no guarantee about crashes during a side effect.
+The experiment required checking JSON status instead of relying on exit codes alone. This experiment covered an orderly pause. It provides no guarantee about crashes during a side effect.
 
-The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. Pilot a custom workflow that pauses only for material questions. Validate with two variants of one story, one fully specified and one missing a consequential decision. Confirm that the answer reaches implementation, the agent can write within its sandbox, and a failed check prevents PR creation. Live Codex execution and GitHub publication remain untested.
+The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. Live Codex execution and GitHub publication remain untested.
 
 ## Smith execution policy
 
@@ -67,8 +67,7 @@ These are design defaults for M1–M4. The bootstrap CLI only checks tool availa
 | Assess, plan and implement | Use the configured default unless the operator assigns a model to that responsibility. |
 | Review | Start a fresh session. The same model and provider are acceptable. Supply the story, clarifications, rules, diff and check results. Exclude the implementation transcript. |
 
-Use [Spec Kit step overrides](https://github.com/github/spec-kit/blob/v1.5.1/docs/workflow-steps/types.md)
-where supported. Resolve assignments before dispatch. Retry with concrete failure evidence
+Use [M1 stage defaults and overrides](../specs/001-run-story/contracts/cli.md). Resolve assignments before dispatch. Retry with concrete failure evidence
 and the same model within the existing budget. If an assigned model is unavailable,
 stop that stage and identify the assignment. Never automatically escalate or fall back.
 
