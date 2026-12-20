@@ -26,7 +26,17 @@ func TestTools(t *testing.T) {
 	if b.intact() {
 		t.Fatal("changed tool")
 	}
-	for _, name := range []string{"Makefile", ".github/workflows/test.yml", "main_test.go", "go.mod"} {
+	for _, name := range []string{
+		"agents/engineer/instructions.md",
+		"skills/behavioral-verification/SKILL.md",
+		".agents/skills/sample/SKILL.md",
+		".codex/agents/worker.toml",
+		"internal/codex/schemas/review.json",
+		"Makefile",
+		".github/workflows/test.yml",
+		"main_test.go",
+		"go.mod",
+	} {
 		if !protected(name) {
 			t.Fatal(name)
 		}

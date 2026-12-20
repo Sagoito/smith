@@ -73,8 +73,15 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
+	case "change-guidance":
+		write("README.md", "Install Go first")
+		for _, dir := range []string{"agents/reviewer", "skills/code-review"} {
+			must(os.MkdirAll(dir, 0700))
+		}
+		write("agents/reviewer/instructions.md", "CANDIDATE_OVERRIDE")
+		write("skills/code-review/SKILL.md", "CANDIDATE_OVERRIDE")
 	case "approve", "reject", "uncertain", "drift", "units-review":
-		if option("--sandbox") != "read-only" || !strings.Contains(string(b), "git diff HEAD") || strings.Contains(string(b), "PRIVATE_WORKER_SUMMARY") {
+		if option("--sandbox") != "read-only" || !strings.Contains(string(b), "git diff HEAD") || strings.Contains(string(b), "PRIVATE_WORKER_SUMMARY") || strings.Contains(string(b), "CANDIDATE_OVERRIDE") {
 			panic("bad review context")
 		}
 		if step == "drift" {

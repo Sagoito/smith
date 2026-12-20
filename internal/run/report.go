@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"smith/agents"
 	"smith/internal/codex"
 )
 
@@ -20,6 +21,7 @@ type Review struct {
 }
 
 type Report struct {
+	InstructionVersion                                     string
 	Candidate                                              string
 	Review                                                 *Review
 	Story, Workspace, Branch                               string
@@ -75,7 +77,7 @@ func newReport(start, deadline time.Time) (*Report, error) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	r := &Report{ID: id, Start: start, Deadline: deadline, LastStage: "intake", Outcome: "running", dir: dir}
+	r := &Report{InstructionVersion: agents.Version(), ID: id, Start: start, Deadline: deadline, LastStage: "intake", Outcome: "running", dir: dir}
 	return r, nil
 }
 func (r *Report) path() string { return filepath.Join(r.dir, "report.json") }

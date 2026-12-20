@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"smith/agents"
 	"smith/internal/codex"
 )
 
@@ -161,7 +162,7 @@ func (r *Report) preflight(ctx context.Context, resuming bool) error {
 
 func (r *Report) perform(ctx context.Context, s Story) error {
 	raw := r.resolvedStory()
-	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", assessment+raw)
+	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw))
 	if err != nil {
 		return err
 	}

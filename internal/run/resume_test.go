@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"smith/agents"
 	"smith/internal/codex"
 )
 
@@ -24,6 +25,7 @@ func TestInvalidPause(t *testing.T) {
 	if r.Pending() == nil {
 		t.Fatal("accepted legacy run")
 	}
+	r.InstructionVersion = agents.Version()
 	r.ActiveElapsed = time.Second
 	r.BaseCommit = "abc"
 	r.Workspace = "/tmp"

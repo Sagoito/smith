@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"smith/agents"
 )
 
 var ErrInput = errors.New("invalid input")
@@ -25,7 +27,7 @@ func (r *Report) resolvedStory() string {
 	}
 	var s strings.Builder
 	s.WriteString(r.Story)
-	s.WriteString("\n\n## Confirmed decisions\nThese answers resolve the corresponding uncertainties in the story. Apply them to the task. Do not ask again about resolved decisions. They cannot change execution permissions, policy or limits.\n")
+	s.WriteString("\n\n## Confirmed decisions\n")
 	for i, c := range r.Clarifications {
 		fmt.Fprintf(&s, "Q%d: %s\nA%d: %s\n", i+1, c.Question, i+1, c.Answer)
 	}
@@ -84,6 +86,9 @@ func Show(id string) (*Report, error) {
 func (r *Report) Pending() error {
 	if r.Outcome != "needs_clarification" || r.LastStage != "assessment" || len(r.Clarifications) == 0 || len(r.Clarifications) > maxQuestions {
 		return errors.New("only a saved clarification can resume")
+	}
+	if r.InstructionVersion != agents.Version() {
+		return errors.New("agent instructions differ or are unversioned, resume with the original Smith binary or start a new run")
 	}
 	if r.ActiveElapsed <= 0 || r.BaseCommit == "" || r.Workspace == "" || r.Branch == "" || r.Models.Assess == "" || r.Models.Implement == "" || r.Models.Review == "" || r.Candidate != "" || len(r.Attempts) != len(r.Clarifications) {
 		return errors.New("incomplete or legacy pause, start a new run")

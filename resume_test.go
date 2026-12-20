@@ -210,6 +210,25 @@ func TestResume(t *testing.T) {
 			t.Fatal(r1.ActiveElapsed, r2.ActiveElapsed, r3)
 		}
 	})
+	t.Run("instruction version changed", func(t *testing.T) {
+		f := setup(t, "units", literal)
+		f.invoke(t, 3, "", "run", f.story)
+		r := f.load(t)
+		if r.InstructionVersion == "" {
+			t.Fatal("missing instruction version")
+		}
+		calls := read(t, f.log)
+		r.InstructionVersion = "other-build"
+		before, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, f.report, string(before))
+		out := f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+		if !strings.Contains(out, "original Smith binary") || !bytes.Equal(before, read(t, f.report)) || !bytes.Equal(calls, read(t, f.log)) {
+			t.Fatal("version mismatch must preserve the pause and skip dispatch")
+		}
+	})
 	t.Run("corrupt", func(t *testing.T) {
 		f := setup(t, "units", literal)
 		f.invoke(t, 3, "", "run", f.story)

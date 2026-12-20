@@ -23,6 +23,11 @@ func protected(path string) bool {
 	case "Makefile", "GNUmakefile", "makefile", "go.mod", "go.sum", "go.work", ".gitignore", "AGENTS.md":
 		return true
 	}
+	for _, root := range []string{"agents/", "skills/", ".agents/", ".codex/", "internal/codex/schemas/"} {
+		if strings.HasPrefix(path, root) {
+			return true
+		}
+	}
 	return strings.HasSuffix(path, "_test.go") || strings.HasPrefix(name, ".golangci") || strings.HasPrefix(name, ".gitleaks") || strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, ".specify/") || strings.HasPrefix(path, "testdata/") || strings.HasPrefix(path, "scripts/")
 }
 func digest(path string) ([32]byte, error) {
