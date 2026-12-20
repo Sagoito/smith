@@ -62,6 +62,10 @@ func main() {
 		if step == "sleep" {
 			must(exec.Command("sleep", "60").Run())
 		}
+	case "unrelated":
+		write("README.md", "Example: Install Go first\nLocal formatting note.")
+	case "additional":
+		write("README.md", "Install Go first, then set up Git.\nExample: Install Go first")
 	case "wrong":
 		write("README.md", "unrelated")
 	case "help", "duplicate", "broken":

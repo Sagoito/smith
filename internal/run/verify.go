@@ -90,6 +90,9 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 			if err != nil || !a.matches(string(data)) {
 				e.Outcome = "failed"
 				e.Observed = "literal missing"
+			} else if strings.Count(string(data), a.want) <= a.before {
+				e.Outcome = "needs_review"
+				e.Observed = "literal already present before the run, no additional occurrence"
 			} else {
 				e.Observed = "found " + a.want
 			}

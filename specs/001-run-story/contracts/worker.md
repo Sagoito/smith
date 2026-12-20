@@ -58,6 +58,9 @@ For the help fixture, build the candidate once outside the checkout and invoke i
 AC2 requires exit zero and the usage line for each. Save both outputs and exit codes.
 One observation can serve both criteria only through separate assertions.
 
+For literal file assertions, count occurrences before the first edit. A match that
+already existed needs review unless its count increased. Keep that baseline across retries.
+
 A missing trusted check can still yield a useful local patch. Label that criterion
 needs_review, return exit 1 and preserve the patch for inspection. Do not retry
 missing coverage as though it were a code defect. No automatic claims about arbitrary

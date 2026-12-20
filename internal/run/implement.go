@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 )
 
 const implementation = `Implement only the supplied story in this checkout, without committing or publishing. Do not delegate. Host verification runs separately, including acceptance tests of the requested behavior. Keep the patch minimal. Any edits to tests, CI or policy require human review. Do not weaken existing checks. If the task requires changing verification, explain why, what coverage changes and how to reproduce. Return decision actionable with summary and verification observations, empty strings for irrelevant fields. Story:
@@ -21,7 +22,16 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 	}
 	checks := make([]assertion, len(s.Criteria))
 	for i, c := range s.Criteria {
-		checks[i] = bind(c)
+		a := bind(c)
+		// Compare every correction against the original story baseline.
+		if a.kind == "file" {
+			data, err := readLocal(a.path)
+			if err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("read baseline %s: %w", a.path, err)
+			}
+			a.before = strings.Count(string(data), a.want)
+		}
+		checks[i] = a
 	}
 	prompt := implementation + raw
 	for n := 1; n <= 4; n++ {

@@ -1,0 +1,14 @@
+story,outcome,exit,stage,model,seconds,input,cached_input,output,commands,command_output_bytes
+docs,completed,0,assessment,gpt-6-luna,7.56,15121,9600,103,0,0
+docs,completed,0,implementation,gpt-6.2-sol,21.35,104746,82124,451,3,21496
+doctor,needs_review,1,assessment,gpt-6-luna,9.93,15186,0,65,0,0
+doctor,needs_review,1,implementation,gpt-6.2-sol,28.13,107829,83277,624,3,24117
+focused-docs,completed,0,assessment,gpt-6-luna,11.75,48124,31386,294,2,6052
+focused-docs,completed,0,implementation,gpt-6.2-sol,20.52,90733,71792,510,3,4505
+help,completed,0,assessment,gpt-6-luna,4.95,15143,0,75,0,0
+help,completed,0,implementation,gpt-6.2-sol,19.43,122328,111763,465,4,14743
+markdown,failed,1,assessment,gpt-6-luna,2.93,,,,0,0
+markdown-retry,needs_review,1,assessment,gpt-6-luna,4.83,15179,0,93,0,0
+markdown-retry,needs_review,1,implementation,gpt-6.2-sol,35.03,187132,158605,911,6,36025
+oversized,declined,4,assessment,gpt-6-luna,5.58,15126,0,111,0,0
+units,needs_clarification,3,assessment,gpt-6-luna,5.91,15145,0,83,0,0

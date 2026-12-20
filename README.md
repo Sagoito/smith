@@ -76,6 +76,13 @@ candidate executable run on your host. Avoid unfamiliar code or sensitive worksp
 Offline tests use a scripted executable and a small independent fixture project.
 The [live rehearsal](specs/001-run-story/quickstart.md) is separate.
 
+## Engineering evaluations
+
+The [M1 live evaluation](docs/evaluations/m1/README.md) records six stories,
+token usage, an unsuccessful run and a verification regression. Follow its
+replay guide when comparing future versions. A file assertion that already
+matched before editing needs review unless the change adds another occurrence.
+
 ## Roadmap
 
 | Milestone | Outcome |

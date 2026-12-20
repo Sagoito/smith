@@ -52,6 +52,8 @@ func TestRun(t *testing.T) {
 		{"subjective", "assess docs", 1, "needs_review"},
 		{"help", "assess help", 0, "completed"},
 		{"docs", "assess docs", 0, "completed"},
+		{"docs", "assess unrelated", 1, "needs_review"},
+		{"docs", "assess additional", 0, "completed"},
 		{"docs", "assess weak", 1, "needs_review"},
 		{"empty", "", 2, ""},
 		{"retention", "clarify", 3, "needs_clarification"},
@@ -66,6 +68,11 @@ func TestRun(t *testing.T) {
 import "fmt"
 func main(){fmt.Println("Usage: smith doctor")}`} {
 				if err := os.WriteFile(filepath.Join(repo, file), []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if s.steps == "assess unrelated" || s.steps == "assess additional" {
+				if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("Example: Install Go first"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
