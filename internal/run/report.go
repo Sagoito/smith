@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"smith/internal/codex"
 	"time"
+
+	"smith/internal/codex"
 )
 
 type Clarification struct {

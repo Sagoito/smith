@@ -9,8 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"smith/internal/process"
 	"strings"
+
+	"smith/internal/process"
 )
 
 //go:embed schemas/result.json

@@ -35,7 +35,7 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 	data, started := bytes.CutPrefix(out, []byte(marker))
 	if !started {
 		if exit, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("sandbox startup: %w: %.300s", err, exit.Stderr)
+			return nil, fmt.Errorf("sandbox startup: %v: %.300s", err, exit.Stderr)
 		}
 		return nil, fmt.Errorf("sandbox did not start check: %v", err)
 	}

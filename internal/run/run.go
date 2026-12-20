@@ -7,8 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"smith/internal/codex"
 	"time"
+
+	"smith/internal/codex"
 )
 
 const activeLimit = 30 * time.Minute

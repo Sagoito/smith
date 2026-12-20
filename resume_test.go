@@ -6,10 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	workflow "smith/internal/run"
 	"strings"
 	"testing"
 	"time"
+
+	workflow "smith/internal/run"
 )
 
 type fixture struct{ bin, repo, story, log, report, id string }

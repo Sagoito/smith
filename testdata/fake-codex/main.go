@@ -111,6 +111,7 @@ func main() {
 			write("Makefile", "verify:\n\ttouch unsafe\n")
 		}
 		if step == "sleep" {
+			write(log+".sleep", "ready")
 			must(exec.Command("sleep", "60").Run())
 		}
 	case "unrelated":

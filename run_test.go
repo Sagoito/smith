@@ -7,11 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	workflow "smith/internal/run"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	workflow "smith/internal/run"
 )
 
 func command(t *testing.T, dir, name string, args ...string) string {
@@ -113,8 +114,7 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			}
 			if s.steps == "assess sleep" {
 				for i := 0; i < 200; i++ {
-					b, _ := os.ReadFile(log)
-					if bytes.Count(b, []byte("\n")) == 2 {
+					if _, err := os.Stat(log + ".sleep"); err == nil {
 						break
 					}
 					time.Sleep(10 * time.Millisecond)

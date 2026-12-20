@@ -58,14 +58,7 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 		}
 		r.Summary = bounded(res.Summary)
 		r.Verification = bounded(res.Verification)
-		_, hash, err := changes(ctx)
-		if err != nil {
-			return err
-		}
 		err = r.verify(ctx, b, s, checks, n)
-		if err == nil {
-			return r.independentReview(ctx, b, n, hash)
-		}
 		if _, ok := err.(defect); !ok || n == 4 {
 			return err
 		}

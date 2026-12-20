@@ -7,8 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"smith/internal/process"
 	"strings"
+
+	"smith/internal/process"
 )
 
 func (r *Report) check(ctx context.Context, goRoot, scratch string, n int, hash, label, name string, args ...string) (Check, error) {
@@ -16,7 +17,7 @@ func (r *Report) check(ctx context.Context, goRoot, scratch string, n int, hash,
 	out, err := process.Sandbox(ctx, goRoot, scratch, name, args...)
 	if err != nil {
 		var exit *exec.ExitError
-		if !errors.As(err, &exit) || out == nil {
+		if !errors.As(err, &exit) {
 			return c, err
 		}
 		c.Exit = exit.ExitCode()
@@ -46,6 +47,14 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 		return err
 	}
 	r.ChangedPaths = paths
+	if err := r.checkCandidate(ctx, b, s, checks, n, hash); err != nil {
+		return err
+	}
+	return r.independentReview(ctx, b, n, hash)
+}
+
+func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks []assertion, n int, hash string) error {
+	paths := r.ChangedPaths
 	head, err := git(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return err
@@ -181,8 +190,6 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 		r.review("no relevant change")
 		return nil
 	}
-	r.Outcome = "completed"
-	r.Reason = "all criteria verified locally"
 	return nil
 }
 func readLocal(path string) ([]byte, error) {
