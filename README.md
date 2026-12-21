@@ -217,3 +217,12 @@ stories with independent checks and identifies where Smith still needs help.
 Use Smith for its own development as each capability becomes reliable.
 Read the [architecture](docs/architecture.md) and [constitution](.specify/memory/constitution.md)
 before proposing changes.
+
+## Reproducing Verify
+
+After `make tools`, run `make quality`, `make tests`, `make security`,
+`make build-linux`, `make build-macos` or `make acceptance` separately.
+`make verify` runs all six. Tests and acceptance partition the race suite.
+Both build jobs cross-compile from Ubuntu. The Linux job also runs the
+[distribution rehearsal](docs/release.md) with pinned GoReleaser.
+Smith requires six successes and the aggregate `verify` in the same attempt.
