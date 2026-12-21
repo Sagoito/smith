@@ -21,6 +21,7 @@ type Review struct {
 }
 
 type Report struct {
+	Delivery                                               *Delivery
 	InstructionVersion                                     string
 	Candidate                                              string
 	Review                                                 *Review
@@ -50,7 +51,10 @@ type Check struct {
 	ID, Command, Diagnostic, Fingerprint string
 	Attempt, Exit                        int
 }
-type Evidence struct{ CriterionID, Criterion, CheckID, Expected, Observed, Outcome, Reference string }
+type Evidence struct {
+	CriterionID, Criterion, CheckID, Expected, Observed, Outcome, Reference string
+	Before, After                                                           int
+}
 
 func runDir(id string) (string, error) {
 	base, err := os.UserConfigDir()

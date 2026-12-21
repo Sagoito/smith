@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"smith/internal/process"
 	"strings"
+
+	"smith/internal/process"
 )
 
 func git(ctx context.Context, args ...string) (string, error) {
@@ -19,6 +20,11 @@ func git(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSuffix(string(b), "\n"), nil
 }
 func changes(ctx context.Context) ([]string, string, error) {
+	return scanChanges(ctx, nil)
+}
+
+// scanChanges lets publication consume exactly the bytes being fingerprinted.
+func scanChanges(ctx context.Context, capture func(string, os.FileMode, io.Reader) error) ([]string, string, error) {
 	raw, err := git(ctx, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
 	if err != nil {
 		return nil, "", err
@@ -34,6 +40,11 @@ func changes(ctx context.Context) ([]string, string, error) {
 		_, _ = fmt.Fprintf(h, "%q", row)
 		st, err := os.Lstat(path)
 		if os.IsNotExist(err) {
+			if capture != nil {
+				if err := capture(path, 0, nil); err != nil {
+					return nil, "", err
+				}
+			}
 			continue
 		}
 		if err != nil {
@@ -47,7 +58,11 @@ func changes(ctx context.Context) ([]string, string, error) {
 			return nil, "", err
 		}
 		_, _ = fmt.Fprintf(h, "%d:%d:", st.Mode(), st.Size())
-		_, err = io.Copy(h, f)
+		if capture == nil {
+			_, err = io.Copy(h, f)
+		} else {
+			err = capture(path, st.Mode(), io.TeeReader(f, h))
+		}
 		_ = f.Close()
 		if err != nil {
 			return nil, "", err

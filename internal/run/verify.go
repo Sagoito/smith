@@ -111,10 +111,11 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 				}
 			}
 			data, err := readLocal(a.path)
+			e.Before, e.After = a.before, strings.Count(string(data), a.want)
 			if err != nil || !a.matches(string(data)) {
 				e.Outcome = "failed"
 				e.Observed = "literal missing"
-			} else if strings.Count(string(data), a.want) <= a.before {
+			} else if e.After <= e.Before {
 				e.Outcome = "needs_review"
 				e.Observed = "literal already present before the run, no additional occurrence"
 			} else {

@@ -6,7 +6,7 @@
 
 | Component | Responsibility |
 | --- | --- |
-| Go CLI | Own the run, invoke Codex directly and collect evidence. Later milestones add worktrees and PR delivery. |
+| Go CLI | Own the run, invoke Codex directly and collect evidence. Manage the worktree and optional PR delivery. |
 | Spec Kit | Maintain the constitution, specs, plans and tasks during development. Go owns M1 execution. |
 | Codex CLI | Investigate, plan, implement and explain decisions. Use a fresh invocation for review. |
 | Git worktree and Codex sandbox | Separate task files and restrict agent commands. Keep branch creation and publication with the host. |
@@ -69,7 +69,7 @@ Tested [Spec Kit v1.5.1](https://github.com/github/spec-kit/tree/v1.5.1) with Py
 
 The experiment required checking JSON status instead of relying on exit codes alone. This experiment covered an orderly pause. It provides no guarantee about crashes during a side effect.
 
-The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. See [live evaluation results](evaluations/m1/README.md). GitHub publication remains untested.
+The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. See [live evaluation results](evaluations/m1/README.md). M4 adds offline publication tests.
 
 ### M2 clarification
 
@@ -146,3 +146,18 @@ for review. Never disable flaky tests or suppress scan findings to obtain green 
 
 Consult public sources read-only when needed. Keep private repository details out of
 external queries. Store feature artifacts in Git and local run state outside tracked paths.
+
+### M4 implementation boundary
+
+`run --deliver` opts in at intake for this private repository. A separate
+Git index builds a commit from the same byte stream used for the approved
+fingerprint. The candidate stays detached at the original base for repairs.
+A branch lease checks for concurrent updates. Each new commit extends the
+previous revision, and each cycle is recorded before the external write.
+
+GitHub CLI uses its stored host login. Only the Verify pull request workflow
+and its verify job are supported. Smith checks the current draft and CI
+attempt again before requesting review. GitHub readiness and the preceding
+reads are separate operations. Smith checks the returned head and base and
+reports an uncertain outcome if they differ. Reviewers must check the final
+revision. No merge or automatic recovery from an interrupted write is provided.

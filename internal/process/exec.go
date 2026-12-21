@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 
 // Exec gives the whole command tree the same cancellation boundary.
 func Exec(ctx context.Context, input string, name string, args ...string) ([]byte, error) {
-	return execute(ctx, input, nil, name, args...)
+	return execute(ctx, strings.NewReader(input), nil, name, args...)
 }
 
 // Sandbox runs a verification command under the workspace profile. Require a
@@ -28,7 +29,7 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 		"PATH=" + filepath.Join(goRoot, "bin") + ":" + os.Getenv("PATH"),
 		"XDG_CACHE_HOME=" + scratch,
 	}
-	out, err := execute(ctx, "", env, "codex", append(command, args...)...)
+	out, err := execute(ctx, nil, env, "codex", append(command, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -42,9 +43,14 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 	return data, err
 }
 
-func execute(ctx context.Context, input string, env []string, name string, args ...string) ([]byte, error) {
+// IndexGit isolates publication from both worktree indexes.
+func IndexGit(ctx context.Context, index string, input io.Reader, args ...string) ([]byte, error) {
+	return execute(ctx, input, []string{"GIT_INDEX_FILE=" + index, "GIT_TERMINAL_PROMPT=0"}, "git", args...)
+}
+
+func execute(ctx context.Context, input io.Reader, env []string, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdin = strings.NewReader(input)
+	cmd.Stdin = input
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second

@@ -87,6 +87,9 @@ func (r *Report) Pending() error {
 	if r.Outcome != "needs_clarification" || r.LastStage != "assessment" || len(r.Clarifications) == 0 || len(r.Clarifications) > maxQuestions {
 		return errors.New("only a saved clarification can resume")
 	}
+	if d := r.Delivery; d != nil && (d.Branch != "codex/smith-"+r.ID || d.Number != 0 || len(d.Cycles) != 0) {
+		return errors.New("invalid paused delivery")
+	}
 	if r.InstructionVersion != agents.Version() {
 		return errors.New("agent instructions differ or are unversioned, resume with the original Smith binary or start a new run")
 	}
