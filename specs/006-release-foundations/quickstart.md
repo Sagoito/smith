@@ -1,6 +1,6 @@
 # Implementation rehearsal
 
-The following commands describe the proposed implementation. Current main
+The following commands describe the draft implementation. The M4 baseline
 does not yet provide the version command, split checks or release configuration.
 See [observations from the actual trials](trials.md).
 

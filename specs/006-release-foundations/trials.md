@@ -5,7 +5,7 @@
 Four stories, five local runs, four assessment answers and one implementation
 restart. No story reached autonomous completion. All four produced some useful
 work. This is a feasibility sample on a single baseline. No release or workflow
-was activated, and none of these candidates is part of the planning PR.
+was activated, and the initial planning commit included no candidate patches. See integration below.
 
 | Story | First stop | Intervention | Final Smith result | Active time |
 | --- | --- | --- | --- | ---: |
@@ -70,3 +70,42 @@ uses the 006 pointer on the reviewed planning commit 4179826. Codex owns the
 integration edits and draft PR. Historical spec edits from the candidates
 were excluded. The version candidate passed make test with an additional
 full-SHA linker test executed outside the checkout.
+
+### Integrated rehearsal
+
+The first three changes passed local verification and two no-publish snapshot
+runs. Commit 5cf3784 produced four matching checksums, a native Darwin arm64
+version with the full SHA, and a negative corruption test. The additional
+acceptance listing prevents an empty selection. The hosted jobs cross-build
+both targets on Ubuntu.
+
+For T012 a disposable clone named its local branch main at 5cf3784, removed
+the remote, copied the 006 pointer and identical tools, then ran the original
+M4 runner on the unchanged corrected release story. After 36 seconds Smith
+reported the prerequisites present but left the worktree clean. Verification
+failed with no changes. No clarification, retry, delivery or remote authority.
+This is the sixth trial, with zero autonomous completions. Repeat on actual
+merged main when available. The integration below is manual.
+
+[Verify 50865124298](https://github.com/Sagoito/smith/actions/runs/50865124298)
+passed all six jobs and the aggregate on 5cf3784. An isolated stable rehearsal
+used a local-only v0.1.0 tag in a disposable clone with Git transports disabled.
+All checksums and the Darwin arm64 version passed. No tag was pushed.
+
+The pinned action uses Release Please 17.3.0. Its Manifest API with fixture
+history produced one 0.1.0 proposal for a feature, 0.1.1 for a subsequent
+fix and none for a docs-only change. The initial-version setting applies
+only without a previous version. The first proposal creates CHANGELOG.md.
+
+Independent review reproduced a draft conflict on reruns with a new artifact
+ID. The publisher now retrieves the original same-run bundle. The entry-point
+regression exposed stale labels in the fake API, which now tracks label writes.
+Offline tests cover conflicts, missing authority, incomplete checks, stale pushes,
+interruption, duplicate events and label recovery. The main release path has
+not run against a live private release.
+
+Combined checks passed locally with make test, make verify, make snapshot,
+actionlint 1.7.12 and the history fixture. Repository inspection found
+read-only default permissions, bot PR creation disabled, main unprotected,
+no release switch and no tags or releases. No settings changed. Activation
+and live downloads remain open. See [recovery](../../docs/release.md).

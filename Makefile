@@ -15,19 +15,23 @@ tools-security:
 tools-quality:
 	GOBIN="$(BIN)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-test:
+test: release-test
 	go test ./...
 
 ACCEPTANCE := ^(TestRun|TestResume|TestDelivery)$$
 
 verify: quality tests security build-linux build-macos acceptance
 
-quality:
+quality: release-test
 	@files=$$(gofmt -l .) && { test -z "$$files" || { echo "Run gofmt on $$files"; exit 1; }; }
 	go build ./...
 	go vet ./...
 	"$(BIN)/golangci-lint" run
 	sh testdata/verify-aggregate.sh
+
+.PHONY: release-test
+release-test:
+	PYTHONPATH=scripts python3 -B testdata/release/test_release.py
 
 tests:
 	go test -race -count=1 -skip '$(ACCEPTANCE)' ./...
@@ -49,3 +53,7 @@ build-linux:
 build-macos:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o /dev/null .
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /dev/null .
+
+.PHONY: snapshot
+snapshot:
+	bash scripts/package.sh snapshot

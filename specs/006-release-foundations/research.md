@@ -50,4 +50,4 @@ it against direct merges. Keep this distinction explicit.
    Never cancel a publisher midway to make room for a newer push.
 
 See the [Smith trials](trials.md) for experiments, incompatible assumptions and
-limits. These decisions are proposals. No workflow or settings changed in this PR.
+limits. The draft now implements the workflow. Repository settings remain unchanged.

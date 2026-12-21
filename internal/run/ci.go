@@ -61,7 +61,10 @@ func (d *Delivery) status(ctx context.Context, c *Cycle) (string, error) {
 		for _, name := range required {
 			count := 0
 			for _, job := range result.Jobs {
-				if job.Name == name && job.Conclusion == "success" {
+				if job.Name == name {
+					if job.Conclusion != "success" {
+						return "", fmt.Errorf("unsuccessful %s job", name)
+					}
 					count++
 				}
 			}

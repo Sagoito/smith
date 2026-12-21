@@ -1,6 +1,6 @@
 # M4.1 · Verify and release Smith
 
-**Branch** `codex/006-release-foundations` · **Status** Proposed · **Created** 2026-12-21
+**Branch** `codex/006-release-foundations` · **Status** Draft implementation, activation pending · **Created** 2026-12-21
 
 Smith should help build its next version. Maintainers need individually visible
 checks, identifiable builds and a repeatable release after human approval.

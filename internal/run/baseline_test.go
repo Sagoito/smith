@@ -85,7 +85,7 @@ exec "$@"
 }
 
 func TestReleasePolicy(t *testing.T) {
-	for _, path := range []string{".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json", "scripts/check-release-assets.sh"} {
+	for _, path := range []string{"CHANGELOG.md", "version.txt", ".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json", "scripts/check-release-assets.sh"} {
 		if !policyFile(path) {
 			t.Errorf("%s must require review", path)
 		}

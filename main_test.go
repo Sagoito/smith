@@ -37,7 +37,7 @@ func TestUsage(t *testing.T) {
 func TestVersion(t *testing.T) {
 	var out strings.Builder
 	if got := run([]string{"version"}, &out, nil); got != 0 || out.String() != "smith dev (unknown)\n" {
-		t.Fatalf("version returned %d and %q", got, out.String())
+		t.Fatalf("version returned %d and %q, want 0 and %q", got, out.String(), "smith dev (unknown)\n")
 	}
 	out.Reset()
 	if got := run([]string{"version", "extra"}, &out, nil); got != 2 {
@@ -46,7 +46,7 @@ func TestVersion(t *testing.T) {
 	for _, flag := range []string{"-h", "--help"} {
 		out.Reset()
 		if got := run([]string{flag}, &out, nil); got != 0 || !strings.Contains(out.String(), "smith version") {
-			t.Errorf("%s returned %d and %q", flag, got, out.String())
+			t.Errorf("%s returned %d and %q, want 0 and usage containing smith version", flag, got, out.String())
 		}
 	}
 }
