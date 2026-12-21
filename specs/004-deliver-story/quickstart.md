@@ -17,5 +17,19 @@ clarification, stale and skipped checks, one repair, a rejected repair,
 an exhausted correction budget and a rerun. TestPublish uses a real bare
 remote and checks the index, executable mode, deletion and branch lease.
 
-GitHub CLI was signed out during development. Real PR creation, rerun and
-readiness through the Smith binary still need an authorized live rehearsal.
+## 2026-12-21 live delivery
+
+Built Smith from `20d1666` and ran `smith run --headless --deliver story.md`
+in a clean clone of main at `3cc86fd`. The story requested a command to list
+untracked, non-ignored files in the README candidate inspection example.
+
+Smith assessed the story, implemented the change, passed local verification
+and obtained independent approval. It opened [PR #5](https://github.com/Sagoito/smith/pull/5)
+as a draft at `731cdde`. After [Verify](https://github.com/Sagoito/smith/actions/runs/50764326348)
+passed on the first attempt, Smith updated the evidence and marked the PR
+ready for human review. The run took 168 seconds and left the source clean.
+
+The PR contained one added line. A separate check with a new file and an
+ignored file confirmed the command listed only the new file. The automated
+criterion checked the literal command text. This run exercised no retry,
+repair or merge. Reruns and repairs have scripted coverage only.
