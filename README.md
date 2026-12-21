@@ -108,6 +108,7 @@ Retrieve it again with `smith show "$id"`. From the source repository, set
 ```sh
 git -C "$candidate" status --short
 git -C "$candidate" diff HEAD
+git -C "$candidate" ls-files --others --exclude-standard
 ```
 
 Save the edits you want to keep before cleanup. Once the candidate is clean,
