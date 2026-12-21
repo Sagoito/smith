@@ -61,3 +61,12 @@ Prioritize version first. Reuse its candidate after review. Improve how Smith
 discovers local instructions, avoid permission questions for read-only inspection,
 report actionable failure categories, support a safe late clarification and
 make independent command checks available. Treat policy review as expected.
+
+## Integration on PR #7
+
+The four original clones used cd1d789, the 004 pointer and matching copies of
+all three .smith/bin tools (compared byte for byte). The integration checkout
+uses the 006 pointer on the reviewed planning commit 4179826. Codex owns the
+integration edits and draft PR. Historical spec edits from the candidates
+were excluded. The version candidate passed make test with an additional
+full-SHA linker test executed outside the checkout.

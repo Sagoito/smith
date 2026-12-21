@@ -14,6 +14,17 @@ From the repository root, run `make doctor`. It checks whether Go, Git, Codex an
 Spec Kit are on PATH. It does not authenticate, start a model or change a repository.
 Use `make test` for the fast unit suite.
 
+Use `smith version` to identify a running binary when reporting a problem.
+A plain local build prints `smith dev (unknown)`. To embed release and commit
+identifiers, build with linker flags, for example:
+
+```sh
+go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
+./smith version
+```
+
+This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
+
 For a new machine, install Git, Make, the Go version in [go.mod](go.mod), Codex CLI
 and uv. The Spec Kit project files are already checked in. Install the matching CLI
 and pinned verification tools once.

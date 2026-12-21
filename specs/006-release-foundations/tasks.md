@@ -4,14 +4,14 @@
 
 - [X] T001 Record the four inputs in stories/ and the prior runner in trials.md using [Trial.input](data-model.md).
 - [X] T002 Run Smith and record first stops, retries and external observations in trials.md using [Trial.outcome](data-model.md).
-- [ ] T003 Confirm the reviewed baseline, local feature pointer and trusted tool snapshot for each implementation in trials.md.
+- [X] T003 Confirm the reviewed baseline, local feature pointer and trusted tool snapshot for each implementation in trials.md.
 
 ## US1 · Identify a build
 
 Goal: report an exact local or released identity. Test both builds independently.
 
-- [ ] T004 [US1] Review the retained candidate, add command and linker-build regression coverage in main_test.go and compare with [Distribution.revision](data-model.md).
-- [ ] T005 [US1] Implement version and help in main.go. Document the two build forms in README.md.
+- [X] T004 [US1] Review the retained candidate, add command and linker-build regression coverage in main_test.go and compare with [Distribution.revision](data-model.md).
+- [X] T005 [US1] Implement version and help in main.go. Document the two build forms in README.md.
 
 ## US2 · Review independent gates
 
