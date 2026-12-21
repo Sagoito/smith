@@ -1,0 +1,63 @@
+# Smith-first trial log · 2026-12-21
+
+## Outcome
+
+Four stories, five local runs, four assessment answers and one implementation
+restart. No story reached autonomous completion. All four produced some useful
+work. This is a feasibility sample on a single baseline. No release or workflow
+was activated, and none of these candidates is part of the planning PR.
+
+| Story | First stop | Intervention | Final Smith result | Active time |
+| --- | --- | --- | --- | ---: |
+| [Version](stories/01-version.md) | Asked for readable repository files | Confirmed read access and populated the ignored active-feature pointer | Local checks passed. Reviewer uncertain, no trusted command assertion. | 116 s |
+| [CI](stories/02-ci.md) | Asked whether jobs divide the gates | Confirmed partition and named offline scenarios. Then confirmed permission to inspect files. | Candidate retained. Policy gate on workflow changes. Review call failed. | 135 s |
+| [Package](stories/03-package.md) | Changed protected .gitignore | Checked config and combined the version and packaging candidates separately | Needs human review, reviewer uncertain. | 85 s |
+| [Release, first attempt](stories/04-release-initial.md) | Asked mid-implementation if missing dependencies were in scope | Could not resume an implementation question. Rewrote the prerequisite contract. | Needs review. No patch. | 39 s |
+| [Release, retry](stories/04-release.md) | Asked if release work extends M4 | Confirmed new scope and existing main push trigger | Implementation call failed with partial files. | 88 s |
+
+The two failed calls reported only `turn failed`. Their causes are unknown.
+A fresh checkout had no `.specify/feature.json`. Its absence is observable but
+does not establish why the assessor requested read access. The earlier M4
+spec still describes the old scope. Implementation runs should carry the
+approved M4.1 spec into each base before assessment.
+
+## Independent observations
+
+- **Version**. A separate local build printed `smith dev (unknown)` and a
+  linker-injected build printed `smith v0.1.0 (abc1234)`. Both help flags
+  listed the command. An extra argument returned 2.
+- **CI**. actionlint 1.7.12 accepted the workflow. The candidate aggregate
+  script passed a positive case, four non-success values at each of six
+  positions and a missing argument. This does not prove hosted job behavior.
+  The patch also edited the prior M4 spec. Keep that history intact.
+- **Packaging**. In a separate disposable clone, combined the candidate CLI
+  and tests with the proposed GoReleaser config. GoReleaser 2.20.6 first
+  rejected the missing remote. Setting a placeholder GitHub origin with
+  transports disabled allowed config validation and a no-publish snapshot.
+  All four archive checksums matched. The Darwin arm64 binary reported the
+  snapshot version and full local build SHA. Altering the exact named archive
+  failed checksum validation. Other binaries were not executed.
+- **Integration**. The packaging instructions used `smith --version`, which
+  returned 2. The actual command `smith version` returned 0. The draft release
+  workflow passed a bare version into its asset checker. Against the actual
+  snapshot the checker failed without the leading v and passed with it.
+  Correct both interfaces and add a combined test before promotion.
+- **Release**. The partial workflow passed actionlint but would cancel an
+  in-flight main release, used a floating action tag and lacked complete
+  retry reconciliation. Do not activate it. Both CI and release edited the
+  same workflow from the same base. Re-run release work after CI and packaging
+  land instead of applying these two patches together.
+
+## Reproduction and follow-up
+
+Runner and clones used `cd1d789`, Go 1.27.5, Codex CLI 0.179.0, default
+assignments and local headless runs. Initial clones had no remote. Verification
+tools came from the existing pinned installation. The experiments used
+temporary digest-checked tool downloads for external validation. The retained
+patches were checked for applicability against the original base.
+Record a new trial when the baseline changes. Keep reports private.
+
+Prioritize version first. Reuse its candidate after review. Improve how Smith
+discovers local instructions, avoid permission questions for read-only inspection,
+report actionable failure categories, support a safe late clarification and
+make independent command checks available. Treat policy review as expected.
