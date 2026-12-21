@@ -15,7 +15,7 @@ func TestTimeout(t *testing.T) {
 	if err := os.WriteFile(p, []byte("do it\n## Acceptance criteria\n- complete"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code, err := startStory(t.Context(), p, -time.Second); err != nil || code.Exit() != 124 {
+	if code, err := startStory(t.Context(), p, -time.Second, false); err != nil || code.Exit() != 124 {
 		t.Fatal(code)
 	}
 }

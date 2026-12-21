@@ -186,6 +186,18 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			if s.steps == "assess wrong retry approve" && string(calls) != "triage read-only\nedit workspace-write\nedit workspace-write\nedit read-only\n" {
 				t.Fatal(string(calls))
 			}
+			if s.steps == "assess help approve" {
+				if len(r.Evidence) != 4 {
+					t.Fatalf("expected evidence for both flags and criteria, got %d", len(r.Evidence))
+				}
+				for i, e := range r.Evidence {
+					flag := []string{"-h", "--help"}[i%2]
+					result := []string{"printed the requested example once", "printed usage"}[i/2]
+					if want := "`smith " + flag + "` exited 0 and " + result; e.PublicSummary != want {
+						t.Errorf("public summary = %q, want %q", e.PublicSummary, want)
+					}
+				}
+			}
 			if s.steps == "assess help approve" && string(calls) != "gpt-6-luna read-only\ngpt-6.2-sol workspace-write\ngpt-6.2-sol read-only\n" {
 				t.Fatal(string(calls))
 			}

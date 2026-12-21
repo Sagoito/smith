@@ -47,6 +47,8 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 	}
 	var diagnostic string
 	for n := 1; n <= 4; n++ {
+		r.Outcome, r.Reason = "running", ""
+		r.Review = nil
 		r.Evidence = nil
 		res, err := r.call(ctx, "implementation", model, "workspace-write", agents.Implement(raw, diagnostic))
 		if err != nil {
@@ -68,6 +70,13 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 		r.Summary = bounded(res.Summary)
 		r.Verification = bounded(res.Verification)
 		err = r.verify(ctx, b, s, checks, n)
+		if err == nil && r.Outcome == "completed" && r.Delivery != nil {
+			diagnostic, err = r.deliver(ctx, n < 4)
+			if err != nil || diagnostic == "" {
+				return err
+			}
+			continue
+		}
 		if _, ok := err.(defect); !ok || n == 4 {
 			return err
 		}

@@ -128,6 +128,9 @@ func main() {
 			write(log+".sleep", "ready")
 			must(exec.Command("sleep", "60").Run())
 		}
+	case "ignored":
+		write("README.md", "Install Go first")
+		write("proof.out", "second criterion")
 	case "unrelated":
 		write("README.md", "Example: Install Go first\nLocal formatting note.")
 	case "additional":

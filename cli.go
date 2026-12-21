@@ -18,6 +18,7 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 	action, params := args[0], args[1:]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	deliver := flags.Bool("deliver", false, "publish a verified story for review")
 	headless := flags.Bool("headless", false, "pause without reading stdin")
 	interactive := flags.Bool("interactive", false, "ask on stdin")
 	answer := flags.String("answer", "", "answer to the pending question")
@@ -31,7 +32,7 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 	}
 	set := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	if flags.NArg() != 1 || (*headless && *interactive) || (action == "show" && len(set) > 0) ||
+	if flags.NArg() != 1 || (action != "run" && set["deliver"]) || (*headless && *interactive) || (action == "show" && len(set) > 0) ||
 		(action != "resume" && (set["answer"] || set["question"])) ||
 		(set["question"] && !set["answer"]) || (*interactive && set["answer"]) {
 		_, _ = fmt.Fprintln(stderr, "Invalid arguments. See smith --help.")
@@ -42,7 +43,7 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 	var err error
 	switch {
 	case action == "run":
-		r, err = workflow.Start(ctx, arg)
+		r, err = workflow.Start(ctx, arg, *deliver)
 	case set["answer"]:
 		r, err = workflow.Resume(ctx, arg, *number, *answer)
 	default:

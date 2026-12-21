@@ -3,9 +3,10 @@
 Smith is a Go CLI for delegating one engineering story at a time. The target is a
 draft pull request with evidence for each acceptance criterion and a human merge decision.
 
-**M3** implements one story in a separate Git worktree. Smith runs checks
+**M4** implements one story in a separate Git worktree. Smith runs checks
 in the Codex sandbox and asks a fresh read-only session to review the result.
-A human decides what to keep. Smith never commits or publishes the patch.
+By default the patch stays local. With `--deliver`, Smith can publish a draft
+and request human review after CI passes. A human owns the merge.
 
 ## Try it
 
@@ -56,12 +57,13 @@ Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
 A separate read-only reviewer defaults to the implementation model. Use
 `SMITH_MODEL` for all stages or set `SMITH_ASSESS_MODEL`,
 `SMITH_IMPLEMENT_MODEL` and `SMITH_REVIEW_MODEL` individually. Up to three
-implementation corrections and one review share 30 minutes of active time.
+implementation corrections, fresh reviews and delivery share 30 minutes of
+active time. Waiting for clarification pauses the clock.
 Spec Kit supports development. It is not invoked during a run.
 
 | Exit | Result |
 | --- | --- |
-| 0 | Local evidence complete and independent review approved |
+| 0 | Local approval and, when requested, a PR ready for review |
 | 1 | Failed or needs review. Inspect the reason and next action |
 | 2 | Invalid input |
 | 3 | Clarification needed. Answer the pending question with `smith resume` |
@@ -126,6 +128,40 @@ away from the host. A missing sandbox blocks verification.
 See the [M3 rehearsal](specs/003-verify-story/quickstart.md) for the live
 review regression and the limits of scripted tests.
 
+## Deliver a story
+
+Use a clean checkout of current `main` with the private HTTPS origin
+`https://github.com/Sagoito/smith.git`. The local demo above removes its
+origin, so use a separate clone. Install the verification tools, authenticate
+Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
+The host needs permission to push branches, manage and comment on PRs,
+and read and rerun Actions. Host GitHub CLI calls use the stored login and
+honor `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`. Smith keeps both settings out
+of agent and sandbox environments and does not forward token variables.
+
+```sh
+gh auth status
+smith run --deliver /path/to/story.md
+smith show "$id"
+```
+
+This choice survives clarification. After local approval Smith pushes a new
+`codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized
+network interruption can trigger one rerun. A diagnostic on a changed file
+can instead trigger repair with fresh checks and independent review. Both
+paths share a hard limit of two CI cycles. A diagnostic outside the changed
+files stops automation even if a network error appears in the same log.
+
+Smith verifies file criteria against the proposed Git tree before pushing
+through the validated `origin` remote. Ignored files cannot supply evidence.
+After CI passes, Smith posts a verification comment and confirms its creation
+before requesting human review. The PR description remains editable.
+
+If delivery stops, inspect the reported branch, revision and PR before taking
+action. A reserved cycle can mean a write was interrupted. Smith never replays
+an uncertain write. Use the private report to compare exact criteria and
+decisions with the check IDs in the PR. See the [M4 rehearsal](specs/004-deliver-story/quickstart.md).
+
 ## Change how Smith works
 
 | Responsibility | Where to edit |
@@ -161,7 +197,7 @@ matched before editing needs review unless the change adds another occurrence.
 | M1 · [Run one story](specs/001-run-story/spec.md) | Local result with scope decision, bounded execution and evidence |
 | M2 · [Clarification](specs/002-clarify-resume/spec.md) | Ask, pause and resume the same run in interactive or headless mode |
 | M3 · [Verification](specs/003-verify-story/spec.md) | Managed worktrees, sandboxed execution and independent review |
-| M4 · Delivery | Draft PR, bounded CI repair and human review |
+| M4 · [Delivery](specs/004-deliver-story/spec.md) | Draft PR, bounded CI repair and human review |
 
 Use Smith for its own development as each capability becomes reliable.
 Read the [architecture](docs/architecture.md) and [constitution](.specify/memory/constitution.md)

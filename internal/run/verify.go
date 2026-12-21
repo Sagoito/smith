@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"smith/internal/process"
@@ -97,28 +98,35 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	if gate.Exit != 0 {
 		return checkFailure("make verify", gate.Diagnostic)
 	}
-	var flags []Check
+	type flagCheck struct {
+		flag string
+		Check
+	}
+	var flags []flagCheck
 	relevant := false
 	for i, a := range checks {
-		e := Evidence{CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: s.Criteria[i], Expected: a.want, Outcome: "verified"}
+		e := Evidence{Kind: a.kind, CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: s.Criteria[i], Expected: a.want, Outcome: "verified"}
 		switch a.kind {
 		case "file":
 			e.Reference = a.path
 			e.CheckID = fmt.Sprintf("%d-file-%d", n, i)
-			for _, p := range paths {
-				if p == a.path {
-					relevant = true
-				}
-			}
+
+			changed := slices.Contains(paths, a.path)
+			relevant = relevant || changed
 			data, err := readLocal(a.path)
+			e.Before, e.After = a.before, strings.Count(string(data), a.want)
 			if err != nil || !a.matches(string(data)) {
 				e.Outcome = "failed"
 				e.Observed = "literal missing"
-			} else if strings.Count(string(data), a.want) <= a.before {
+			} else if e.After <= e.Before {
 				e.Outcome = "needs_review"
 				e.Observed = "literal already present before the run, no additional occurrence"
+			} else if !changed {
+				e.Outcome = "needs_review"
+				e.Observed = "file is outside the Git change set"
 			} else {
 				e.Observed = "found " + a.want
+				e.PublicSummary = fmt.Sprintf("Literal matches in `%s` increased from %d to %d", a.path, e.Before, e.After)
 			}
 			c := Check{ID: e.CheckID, Command: "read " + a.path, Attempt: n, Fingerprint: hash, Diagnostic: e.Observed}
 			if e.Outcome == "failed" {
@@ -145,7 +153,7 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 					if err != nil {
 						return err
 					}
-					flags = append(flags, c)
+					flags = append(flags, flagCheck{flag, c})
 				}
 			}
 			for _, c := range flags {
@@ -158,6 +166,13 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 				}
 				if strings.HasPrefix(c.Diagnostic, "…") {
 					obs.Outcome = "needs_review"
+				}
+				if obs.Outcome == "verified" {
+					result := "printed usage"
+					if a.kind == "count" {
+						result = "printed the requested example once"
+					}
+					obs.PublicSummary = fmt.Sprintf("`smith %s` exited 0 and %s", c.flag, result)
 				}
 				r.Evidence = append(r.Evidence, obs)
 			}

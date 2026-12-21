@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+mode=$(cat "$HOME/mode")
+echo "$*" >> "$HOME/requests"
+if [ "$1" = run ]; then
+  case "$mode" in
+    rerun|exhausted) echo 'TLS handshake timeout' ;;
+    repair|reject|budget) echo 'README.md:4:2: missing example' ;;
+    *) echo 'unrelated.go:1:2: syntax error' ;;
+  esac
+  exit
+fi
+[ "$1 $2 $3 $4" = 'api --hostname github.com --method' ]
+base=$(git rev-parse HEAD)
+case "$6" in
+  repos/Sagoito/smith)
+    [ "$mode" != auth ] || exit 1
+    echo '{"full_name":"Sagoito/smith","private":true}'
+    exit ;;
+  */git/ref/heads/main)
+    [ "$mode" != moved ] || base=stale
+    echo "{\"object\":{\"sha\":\"$base\"}}"
+    exit ;;
+esac
+branch=$(git --git-dir="$HOME/remote" for-each-ref --format='%(refname:short)' refs/heads/)
+sha=$(git --git-dir="$HOME/remote" rev-parse "$branch")
+case "$5 $6" in
+  'POST repos/Sagoito/smith/pulls'|'GET repos/Sagoito/smith/pulls/7')
+    if [ "$5" = POST ]; then
+      cat > "$HOME/body"
+      grep -q '"draft":true' "$HOME/body"
+      echo "$sha" > "$HOME/initial"
+      if [ "$mode" = edited ]; then printf 'human notes' > "$HOME/body"; fi
+    fi
+    [ "$mode" != stale ] || sha=wrong
+    cat <<JSON
+{"number":7,"node_id":"node","state":"open","draft":true,
+"head":{"ref":"$branch","sha":"$sha","repo":{"full_name":"Sagoito/smith"}},
+"base":{"ref":"main","sha":"$base","repo":{"full_name":"Sagoito/smith"}}}
+JSON
+    ;;
+  'GET repos/Sagoito/smith/actions/workflows/verify.yml/runs?'*)
+    attempt=1
+    id=8
+    outcome=success
+    [ ! -f "$HOME/retried" ] || attempt=2
+    [ "$sha" = "$(cat "$HOME/initial")" ] || id=9
+    case "$mode" in
+      rerun) [ "$attempt" = 2 ] || outcome=failure ;;
+      repair|reject|budget) [ "$id" = 9 ] || outcome=failure ;;
+      exhausted|unknown) outcome=failure ;;
+      wrong) sha=wrong ;;
+      external) attempt=2 ;;
+      missing) echo '{"workflow_runs":[]}'; exit ;;
+    esac
+    echo "{\"workflow_runs\":[{\"id\":$id,\"head_sha\":\"$sha\",\"head_branch\":\"$branch\",\"event\":\"pull_request\",\"run_attempt\":$attempt,\"status\":\"completed\",\"conclusion\":\"$outcome\"}]}"
+    ;;
+  'GET '*'/jobs')
+    if [ "$mode" = skipped ]; then echo '{"jobs":[]}'
+    else echo '{"jobs":[{"name":"verify","conclusion":"success"}]}'; fi ;;
+  'POST repos/Sagoito/smith/actions/runs/8/rerun') touch "$HOME/retried" ;;
+  'PATCH repos/Sagoito/smith/pulls/7') cat > "$HOME/body" ;;
+  'POST repos/Sagoito/smith/issues/7/comments')
+    cat > "$HOME/receipt"
+    if [ "$mode" = uncertain ]; then echo '{}'; else echo '{"id":42}'; fi ;;
+  'POST graphql')
+    grep -q markPullRequestReadyForReview
+    echo "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"node\",\"isDraft\":false,\"headRefOid\":\"$sha\",\"baseRefOid\":\"$base\"}}}}"
+    ;;
+  *) exit 2 ;;
+esac

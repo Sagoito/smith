@@ -15,11 +15,11 @@ import (
 
 const activeLimit = 30 * time.Minute
 
-func Start(parent context.Context, file string) (*Report, error) {
-	return startStory(parent, file, activeLimit)
+func Start(parent context.Context, file string, deliver bool) (*Report, error) {
+	return startStory(parent, file, activeLimit, deliver)
 }
 
-func startStory(parent context.Context, file string, limit time.Duration) (*Report, error) {
+func startStory(parent context.Context, file string, limit time.Duration, deliver bool) (*Report, error) {
 	start := time.Now()
 	raw, err := os.ReadFile(file)
 	if err != nil {
@@ -32,6 +32,9 @@ func startStory(parent context.Context, file string, limit time.Duration) (*Repo
 	r, err := newReport(start, start.Add(limit))
 	if err != nil {
 		return nil, err
+	}
+	if deliver {
+		r.Delivery = &Delivery{Branch: "codex/smith-" + r.ID}
 	}
 	r.Story = string(raw)
 	r.Models = codex.Defaults()
@@ -114,6 +117,9 @@ func (r *Report) Print(out io.Writer) {
 	_, _ = fmt.Fprintf(out, "%s %s: %s\n", r.ID, r.Outcome, r.Reason)
 	if r.Candidate != "" {
 		_, _ = fmt.Fprintln(out, "Candidate:", r.Candidate)
+	}
+	if d := r.Delivery; d != nil {
+		d.print(out)
 	}
 	if r.Review != nil {
 		_, _ = fmt.Fprintf(out, "Review: %s (%s)\n", r.Review.Decision, r.Review.Reason)
