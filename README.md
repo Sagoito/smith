@@ -135,8 +135,9 @@ Use a clean checkout of current `main` with the private HTTPS origin
 origin, so use a separate clone. Install the verification tools, authenticate
 Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
 The host needs permission to push branches, manage and comment on PRs,
-and read and rerun Actions. Smith uses the stored CLI login. It does not
-forward token variables.
+and read and rerun Actions. Host GitHub CLI calls use the stored login and
+honor `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`. Smith keeps both settings out
+of agent and sandbox environments and does not forward token variables.
 
 ```sh
 gh auth status
