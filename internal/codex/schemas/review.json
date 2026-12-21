@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {"type": "string", "enum": ["approve", "reject", "uncertain"]},
+    "reason": {"type": "string"}
+  },
+  "required": ["decision", "reason"]
+}

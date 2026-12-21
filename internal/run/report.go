@@ -6,15 +6,24 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"smith/internal/codex"
 	"time"
+
+	"smith/agents"
+	"smith/internal/codex"
 )
 
 type Clarification struct {
 	Question string
 	Answer   string
 }
+type Review struct {
+	Decision, Reason, Fingerprint string
+}
+
 type Report struct {
+	InstructionVersion                                     string
+	Candidate                                              string
+	Review                                                 *Review
 	Story, Workspace, Branch                               string
 	Models                                                 codex.Models
 	Clarifications                                         []Clarification
@@ -68,7 +77,7 @@ func newReport(start, deadline time.Time) (*Report, error) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	r := &Report{ID: id, Start: start, Deadline: deadline, LastStage: "intake", Outcome: "running", dir: dir}
+	r := &Report{InstructionVersion: agents.Version(), ID: id, Start: start, Deadline: deadline, LastStage: "intake", Outcome: "running", dir: dir}
 	return r, nil
 }
 func (r *Report) path() string { return filepath.Join(r.dir, "report.json") }

@@ -2,6 +2,7 @@ package run
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ func TestTools(t *testing.T) {
 	}
 	write("Makefile", "verify:\n\ttrue")
 	write(".smith/bin/tool", "original")
-	b, err := snapshot(t.TempDir())
+	b, err := snapshot(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,17 @@ func TestTools(t *testing.T) {
 	if b.intact() {
 		t.Fatal("changed tool")
 	}
-	for _, name := range []string{"Makefile", ".github/workflows/test.yml", "main_test.go", "go.mod"} {
+	for _, name := range []string{
+		"agents/engineer/instructions.md",
+		"skills/behavioral-verification/SKILL.md",
+		".agents/skills/sample/SKILL.md",
+		".codex/agents/worker.toml",
+		"internal/codex/schemas/review.json",
+		"Makefile",
+		".github/workflows/test.yml",
+		"main_test.go",
+		"go.mod",
+	} {
 		if !protected(name) {
 			t.Fatal(name)
 		}
@@ -35,6 +46,15 @@ func TestTools(t *testing.T) {
 func TestVerificationRejectsStalePatch(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
+	tools := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tools, "codex"), []byte(`#!/bin/sh
+[ "$1 $2 $3 $4" = "sandbox -P :workspace --" ] || exit 2
+shift 4
+exec "$@"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+":"+os.Getenv("PATH"))
 	for name, body := range map[string]string{"Makefile": "verify:\n\t@echo extra >> README.md\n", "README.md": "baseline"} {
 		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
 			t.Fatal(err)
@@ -49,7 +69,7 @@ func TestVerificationRejectsStalePatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := snapshot(t.TempDir())
+	b, err := snapshot(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

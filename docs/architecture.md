@@ -41,7 +41,21 @@ Record human interventions, repeated questions, failed checks and accepted chang
 
 ## Trust boundary
 
-Start with our own trusted repository. A worktree separates files. It shares Git metadata, and host commands such as Go tests execute outside Codex's sandbox. Keep publishing credentials outside agent commands. Before accepting unfamiliar repositories, isolate the entire build and test path. Agents may propose verification improvements. Preserve the baseline outside worker control, route proposed verification changes to human review in M1.
+Use trusted Smith repositories. After assessment, create one detached Git
+worktree under the private run directory. Keep it through corrections and
+after exit. Each CLI process handles one run, so it can change directories
+until cancellation cleanup completes. Git metadata remains shared.
+Snapshot the original Makefile and installed tools before entering the
+candidate. Run the verification target, builds and candidate commands under
+the Codex workspace sandbox with a private temporary directory. Download the
+Go vulnerability database outside that sandbox. No unrestricted fallback.
+
+Changes to verification policy or tools skip execution of the proposed gates.
+Ordinary Go test edits run under the sandbox. Both cases require human review. A fresh read-only reviewer sees the resolved story,
+changed paths and current evidence. It inspects the diff and untracked files
+in place. Recheck the base revision, patch fingerprint and trusted inputs
+afterward. In M3, review concerns stop for a human. See the
+[M3 contract](../specs/003-verify-story/contracts/cli.md).
 
 ## Spec Kit feasibility check
 
@@ -68,9 +82,30 @@ active attempt requires manual inspection. The implementation and retries
 receive all confirmed decisions. Verification still uses the original criteria.
 See the [design decisions](../specs/002-clarify-resume/research.md).
 
+### M3.1 role instructions and skills
+
+A role describes the responsibility and response expected from one session.
+A skill describes a method that a role can use. The [prompt assembly code](../agents/prompts.go)
+selects both explicitly. Go still controls the execution order, permissions,
+checks and acceptance decision. JSON response contracts remain in
+[the Codex adapter](../internal/codex/schemas/).
+
+The Markdown follows the [agent skills format](https://developers.openai.com/codex/skills/).
+Smith supplies the selected documents directly. It does not depend on skill
+discovery in the candidate checkout. The development skills in `.agents/skills`
+support work on Smith itself. [Codex custom subagents](https://developers.openai.com/codex/subagents/)
+would introduce a second dispatch mechanism. The three roles already run
+in separate ephemeral sessions, so Smith keeps that responsibility.
+
+Go embeds the reviewed documents into the binary. The report records a SHA-256
+fingerprint of all assembled instruction variants, including corrections,
+without any user input. A mismatch blocks resume before dispatch. The
+fingerprint tracks the built-in prompts only. Repository content and local
+Codex context can still affect model behavior.
+
 ## Smith execution policy
 
-These are design defaults for M1–M4. The bootstrap CLI only checks tool availability.
+These are design defaults for M1–M4. Publication is planned for M4.
 
 | Work | Decision |
 | --- | --- |
@@ -103,7 +138,7 @@ A cycle covers all required parallel jobs for the revision. Do not push another
 revision if doing so would exceed the budget. Once checks pass, attach evidence and
 mark ready for a human. If draft PRs cannot trigger required checks, report the conflict.
 
-Allow three local corrections and two review corrections. Limit all automated activity
+Allow three local corrections. Reserve up to two review corrections for a future delivery workflow. Limit all automated activity
 to 30 minutes per task, excluding human waits. Persist counters across resume.
 Classify failure from evidence. Repair attributable failures, retry transient infrastructure
 within budget and report unrelated failures or missing credentials. Preserve failures

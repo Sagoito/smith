@@ -7,13 +7,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"smith/internal/process"
 	"strings"
+
+	"smith/internal/process"
 )
 
-func (r *Report) check(ctx context.Context, n int, hash, label, name string, args ...string) (Check, error) {
+func (r *Report) check(ctx context.Context, goRoot, scratch string, n int, hash, label, name string, args ...string) (Check, error) {
 	c := Check{ID: fmt.Sprintf("%d-%s", n, label), Attempt: n, Command: strings.Join(append([]string{name}, args...), " "), Fingerprint: hash}
-	out, err := process.Exec(ctx, "", name, args...)
+	out, err := process.Sandbox(ctx, goRoot, scratch, name, args...)
 	if err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
@@ -46,6 +47,14 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 		return err
 	}
 	r.ChangedPaths = paths
+	if err := r.checkCandidate(ctx, b, s, checks, n, hash); err != nil {
+		return err
+	}
+	return r.independentReview(ctx, b, n, hash)
+}
+
+func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks []assertion, n int, hash string) error {
+	paths := r.ChangedPaths
 	head, err := git(ctx, "rev-parse", "HEAD")
 	if err != nil {
 		return err
@@ -53,10 +62,17 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 	if head != r.BaseCommit {
 		return fmt.Errorf("HEAD changed during run")
 	}
+	var changedTest string
 	for _, p := range paths {
-		if protected(p) {
+		if policyFile(p) {
+			for i, c := range s.Criteria {
+				r.Evidence = append(r.Evidence, Evidence{CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: c, Outcome: "needs_review", Observed: "verification change requires human review"})
+			}
 			r.review("verification or policy change: " + p)
 			return nil
+		}
+		if protected(p) {
+			changedTest = p
 		}
 	}
 	if !b.intact() {
@@ -66,7 +82,15 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 	if len(paths) == 0 {
 		return fmt.Errorf("no changes to verify")
 	}
-	gate, err := r.check(ctx, n, hash, "verify", "make", "-f", filepath.Join(b.dir, "Makefile"), "BIN="+b.dir, "verify")
+	scratch, err := os.MkdirTemp(b.dir, "scratch-")
+	if err != nil {
+		return err
+	}
+	args, err := b.verifyArgs(ctx)
+	if err != nil {
+		return err
+	}
+	gate, err := r.check(ctx, b.goRoot, scratch, n, hash, "verify", "make", args...)
 	if err != nil {
 		return err
 	}
@@ -108,8 +132,8 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 				}
 			}
 			if flags == nil {
-				bin := filepath.Join(b.dir, "candidate")
-				build, err := r.check(ctx, n, hash, "build", "go", "build", "-o", bin, ".")
+				bin := filepath.Join(scratch, "candidate")
+				build, err := r.check(ctx, b.goRoot, scratch, n, hash, "build", "go", "build", "-o", bin, ".")
 				if err != nil {
 					return err
 				}
@@ -117,7 +141,7 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 					return checkFailure("build", build.Diagnostic)
 				}
 				for _, flag := range []string{"-h", "--help"} {
-					c, err := r.check(ctx, n, hash, flag, bin, flag)
+					c, err := r.check(ctx, b.goRoot, scratch, n, hash, flag, bin, flag)
 					if err != nil {
 						return err
 					}
@@ -166,12 +190,14 @@ func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []asser
 			return checkFailure(e.Criterion, e.Observed)
 		}
 	}
+	if changedTest != "" {
+		r.review("test change requires human review: " + changedTest)
+		return nil
+	}
 	if !relevant {
 		r.review("no relevant change")
 		return nil
 	}
-	r.Outcome = "completed"
-	r.Reason = "all criteria verified locally"
 	return nil
 }
 func readLocal(path string) ([]byte, error) {

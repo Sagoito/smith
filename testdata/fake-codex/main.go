@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 )
 
 func must(err error) {
@@ -25,6 +26,17 @@ func option(name string) string {
 	panic(name)
 }
 func main() {
+	if os.Args[1] == "sandbox" {
+		if strings.Join(os.Args[2:5], " ") != "-P :workspace --" {
+			panic("expected workspace sandbox")
+		}
+		if strings.Contains(os.Getenv("FAKE_STEPS"), "denied") {
+			os.Exit(1)
+		}
+		bin, err := exec.LookPath(os.Args[5])
+		must(err)
+		must(syscall.Exec(bin, os.Args[5:], os.Environ()))
+	}
 	b, err := io.ReadAll(os.Stdin)
 	must(err)
 	log := os.Getenv("FAKE_LOG")
@@ -61,6 +73,35 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
+	case "new-test":
+		write("README.md", "Install Go first")
+		write("main_test.go", "package main")
+	case "late-question":
+		write("README.md", "partial")
+		result["decision"] = "clarify"
+		result["question"] = "Which retention policy?"
+	case "change-guidance":
+		write("README.md", "Install Go first")
+		for _, dir := range []string{"agents/reviewer", "skills/code-review"} {
+			must(os.MkdirAll(dir, 0700))
+		}
+		write("agents/reviewer/instructions.md", "CANDIDATE_OVERRIDE")
+		write("skills/code-review/SKILL.md", "CANDIDATE_OVERRIDE")
+	case "approve", "reject", "uncertain", "drift", "units-review":
+		if option("--sandbox") != "read-only" || !strings.Contains(string(b), "git diff HEAD") || strings.Contains(string(b), "PRIVATE_WORKER_SUMMARY") || strings.Contains(string(b), "CANDIDATE_OVERRIDE") {
+			panic("bad review context")
+		}
+		if step == "drift" {
+			write("README.md", "changed after checks")
+			step = "approve"
+		}
+		if step == "units-review" {
+			if !strings.Contains(string(b), "A1: milliseconds") || !strings.Contains(string(b), "-file-0") || (strings.Contains(os.Getenv("FAKE_STEPS"), "resumed-retry") && (strings.Contains(string(b), "1-file-0") || !strings.Contains(string(b), "2-file-0"))) {
+				panic("missing answer or proof")
+			}
+			step = "approve"
+		}
+		result = map[string]string{"decision": step, "reason": "checked requested interface"}
 	case "assess":
 	case "clarify":
 		result["decision"] = "clarify"
@@ -74,7 +115,8 @@ func main() {
 	case "bad":
 		write(option("-o"), "{")
 		return
-	case "docs", "retry", "weak", "sleep":
+	case "docs", "retry", "weak", "sleep", "denied":
+		result["summary"] = "PRIVATE_WORKER_SUMMARY"
 		if step == "retry" && !strings.Contains(string(b), "Install Go first") {
 			panic("missing feedback")
 		}
@@ -83,6 +125,7 @@ func main() {
 			write("Makefile", "verify:\n\ttouch unsafe\n")
 		}
 		if step == "sleep" {
+			write(log+".sleep", "ready")
 			must(exec.Command("sleep", "60").Run())
 		}
 	case "unrelated":
