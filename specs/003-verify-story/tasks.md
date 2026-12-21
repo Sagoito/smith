@@ -25,3 +25,4 @@ previous step. Run focused tests during each step and the full suite at handoff.
 - [X] T006 Extract common and role guidance into `agents/` and reusable procedures into `skills/`. Test stage composition in `agents/prompts_test.go`.
 - [X] T007 Pin instructions across resume in `internal/run/resume.go`. Test stale versions and proposed guidance edits in `resume_test.go` and `run_test.go`.
 - [X] T008 Replay the display regression and document the new workflow in `README.md` and `docs/architecture.md`.
+- [X] T009 Audit role and skill contracts. Exercise late ambiguity and sandboxed test edits in `run_test.go` and repeat the live display regression.

@@ -50,8 +50,8 @@ candidate. Run the verification target, builds and candidate commands under
 the Codex workspace sandbox with a private temporary directory. Download the
 Go vulnerability database outside that sandbox. No unrestricted fallback.
 
-Changes to protected files are retained for human review and skip execution
-of the proposed gates. A fresh read-only reviewer sees the resolved story,
+Changes to verification policy or tools skip execution of the proposed gates.
+Ordinary Go test edits run under the sandbox. Both cases require human review. A fresh read-only reviewer sees the resolved story,
 changed paths and current evidence. It inspects the diff and untracked files
 in place. Recheck the base revision, patch fingerprint and trusted inputs
 afterward. In M3, review concerns stop for a human. See the

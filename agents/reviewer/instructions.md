@@ -11,3 +11,10 @@ Use the resolved Story, Paths, Checks, Evidence and any Blocker.
   overall outcome.
 
 Give a concise reason with file or check references.
+
+Check applicable project conventions and contracts, including compatibility,
+failure paths and sensitive data handling when relevant. Treat changed tests
+as claims to inspect. Would they detect the original failure? Explain any
+coverage lost. Include each criterion ID, its evidence or gap, and the most
+important actionable finding in the reason. Never infer a pass from an
+implementation summary or recommend bypassing a human review requirement.

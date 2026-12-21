@@ -52,6 +52,16 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 		if err != nil {
 			return err
 		}
+		if res.Decision == "clarify" && strings.TrimSpace(res.Question) != "" {
+			paths, _, err := changes(ctx)
+			if err != nil {
+				return err
+			}
+			r.ChangedPaths = paths
+			r.review("implementation needs a decision: " + bounded(res.Question))
+			r.NextAction = "Inspect the retained work and start a new run with the decision."
+			return nil
+		}
 		if res.Decision != "actionable" {
 			return fmt.Errorf("implementation stopped: %s", res.Reason)
 		}

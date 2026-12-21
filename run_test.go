@@ -55,6 +55,8 @@ func TestRun(t *testing.T) {
 		{"docs", "assess docs approve", 0, "completed"},
 		{"docs", "assess unrelated approve", 1, "needs_review"},
 		{"docs", "assess additional approve", 0, "completed"},
+		{"docs", "assess new-test approve", 1, "needs_review"},
+		{"docs", "assess late-question", 1, "needs_review"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
 		{"docs", "assess weak approve", 1, "needs_review"},
 		{"docs", "assess docs reject", 1, "needs_review"},
@@ -162,6 +164,12 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			}
 			if s.exit == 0 && (r.Review == nil || r.Review.Decision != "approve" || r.Review.Fingerprint != r.Checks[len(r.Checks)-1].Fingerprint) {
 				t.Fatal("missing independent approval")
+			}
+			if s.steps == "assess new-test approve" && (len(r.Checks) != 2 || r.Checks[0].Exit != 0 || r.Review == nil || !strings.Contains(r.Reason, "main_test.go")) {
+				t.Fatal("expected sandbox evidence and a human test review")
+			}
+			if s.steps == "assess late-question" && (!strings.Contains(r.Reason, "retention") || len(r.ChangedPaths) != 1) {
+				t.Fatal("lost implementation question or partial work")
 			}
 			if s.steps == "assess change-guidance approve" && (r.Review == nil || r.Review.Decision != "approve" || len(r.Checks) != 0) {
 				t.Fatal("candidate guidance must trigger human review without executing changed policy")

@@ -18,6 +18,10 @@ type baseline struct {
 }
 
 func protected(path string) bool {
+	return strings.HasSuffix(path, "_test.go") || policyFile(path)
+}
+
+func policyFile(path string) bool {
 	name := filepath.Base(path)
 	switch name {
 	case "Makefile", "GNUmakefile", "makefile", "go.mod", "go.sum", "go.work", ".gitignore", "AGENTS.md":
@@ -28,7 +32,7 @@ func protected(path string) bool {
 			return true
 		}
 	}
-	return strings.HasSuffix(path, "_test.go") || strings.HasPrefix(name, ".golangci") || strings.HasPrefix(name, ".gitleaks") || strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, ".specify/") || strings.HasPrefix(path, "testdata/") || strings.HasPrefix(path, "scripts/")
+	return strings.HasPrefix(name, ".golangci") || strings.HasPrefix(name, ".gitleaks") || strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, ".specify/") || strings.HasPrefix(path, "testdata/") || strings.HasPrefix(path, "scripts/")
 }
 func digest(path string) ([32]byte, error) {
 	var sum [32]byte

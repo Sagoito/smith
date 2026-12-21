@@ -62,13 +62,17 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	if head != r.BaseCommit {
 		return fmt.Errorf("HEAD changed during run")
 	}
+	var changedTest string
 	for _, p := range paths {
-		if protected(p) {
+		if policyFile(p) {
 			for i, c := range s.Criteria {
 				r.Evidence = append(r.Evidence, Evidence{CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: c, Outcome: "needs_review", Observed: "verification change requires human review"})
 			}
 			r.review("verification or policy change: " + p)
 			return nil
+		}
+		if protected(p) {
+			changedTest = p
 		}
 	}
 	if !b.intact() {
@@ -185,6 +189,10 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 		if e.Outcome == "failed" {
 			return checkFailure(e.Criterion, e.Observed)
 		}
+	}
+	if changedTest != "" {
+		r.review("test change requires human review: " + changedTest)
+		return nil
 	}
 	if !relevant {
 		r.review("no relevant change")

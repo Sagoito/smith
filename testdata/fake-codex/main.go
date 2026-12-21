@@ -73,6 +73,13 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
+	case "new-test":
+		write("README.md", "Install Go first")
+		write("main_test.go", "package main")
+	case "late-question":
+		write("README.md", "partial")
+		result["decision"] = "clarify"
+		result["question"] = "Which retention policy?"
 	case "change-guidance":
 		write("README.md", "Install Go first")
 		for _, dir := range []string{"agents/reviewer", "skills/code-review"} {

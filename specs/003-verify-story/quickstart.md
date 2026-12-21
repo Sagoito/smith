@@ -69,3 +69,16 @@ The offline suite checks role composition, retry diagnostics and preservation
 of a pause when the instruction version changes. It also proposes edits to
 the reviewer and its skill. The embedded prompt stays intact and approval
 cannot clear the human review requirement.
+
+## Guidance audit · 2026-12-21
+
+Both `SKILL.md` files passed the skill creator validator. The role files
+are Smith inputs. Codex would require TOML under `.codex/agents` to expose
+native subagents. Smith deliberately dispatches fresh sessions directly.
+
+The initial guidance missed investigation, reversible assumptions and how
+to stop for late ambiguity. The revised roles require relevant repository
+evidence and criterion-specific observations. The live display regression
+rejected the missing terminal output. CLI regressions cover a late decision
+and an ordinary test edit. The latter runs verification before stopping for
+human review. An edit to the verification target itself still skips execution.
