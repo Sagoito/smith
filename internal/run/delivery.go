@@ -65,7 +65,7 @@ func (r *Report) deliver(ctx context.Context, canRepair bool) (string, error) {
 			return "", err
 		}
 		if next.Attempt == 1 {
-			if err := r.push(ctx, originURL, d.Branch, sha, previous); err != nil {
+			if err := r.push(ctx, d.Branch, sha, previous); err != nil {
 				return "", err
 			}
 		} else {

@@ -134,8 +134,9 @@ Use a clean checkout of current `main` with the private HTTPS origin
 `https://github.com/Sagoito/smith.git`. The local demo above removes its
 origin, so use a separate clone. Install the verification tools, authenticate
 Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
-The host needs permission to push branches, manage PRs and read and rerun
-Actions. Smith uses the stored CLI login. It does not forward token variables.
+The host needs permission to push branches, manage and comment on PRs,
+and read and rerun Actions. Smith uses the stored CLI login. It does not
+forward token variables.
 
 ```sh
 gh auth status
@@ -147,8 +148,13 @@ This choice survives clarification. After local approval Smith pushes a new
 `codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized
 network interruption can trigger one rerun. A diagnostic on a changed file
 can instead trigger repair with fresh checks and independent review. Both
-paths share a hard limit of two CI cycles. A successful current revision
-gets a verification summary and moves to ready for human review.
+paths share a hard limit of two CI cycles. A diagnostic outside the changed
+files stops automation even if a network error appears in the same log.
+
+Smith verifies file criteria against the proposed Git tree before pushing
+through the validated `origin` remote. Ignored files cannot supply evidence.
+After CI passes, Smith posts a verification comment and confirms its creation
+before requesting human review. The PR description remains editable.
 
 If delivery stops, inspect the reported branch, revision and PR before taking
 action. A reserved cycle can mean a write was interrupted. Smith never replays

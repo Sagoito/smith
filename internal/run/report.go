@@ -52,6 +52,7 @@ type Check struct {
 	Attempt, Exit                        int
 }
 type Evidence struct {
+	Kind, PublicSummary                                                     string
 	CriterionID, Criterion, CheckID, Expected, Observed, Outcome, Reference string
 	Before, After                                                           int
 }

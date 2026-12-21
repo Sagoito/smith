@@ -152,12 +152,17 @@ external queries. Store feature artifacts in Git and local run state outside tra
 `run --deliver` opts in at intake for this private repository. A separate
 Git index builds a commit from the same byte stream used for the approved
 fingerprint. The candidate stays detached at the original base for repairs.
-A branch lease checks for concurrent updates. Each new commit extends the
-previous revision, and each cycle is recorded before the external write.
+Each file assertion must match a changed path and the corresponding blob
+in the proposed tree. Push through the named origin so Git uses the same
+push URL rules as validation. A branch lease checks for concurrent updates.
+Each new commit extends the previous revision, and each cycle is recorded
+before the external write.
 
 GitHub CLI uses its stored host login. Only the Verify pull request workflow
 and its verify job are supported. Smith checks the current draft and CI
-attempt again before requesting review. GitHub readiness and the preceding
+attempt again before requesting review. A dedicated evidence comment
+preserves concurrent edits to the description. If GitHub does not return a
+comment ID, stop before requesting review. GitHub readiness and the preceding
 reads are separate operations. Smith checks the returned head and base and
 reports an uncertain outcome if they differ. Reviewers must check the final
 revision. No merge or automatic recovery from an interrupted write is provided.

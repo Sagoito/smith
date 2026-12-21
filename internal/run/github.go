@@ -86,7 +86,13 @@ func (r *Report) draft(ctx context.Context, sha string) (string, error) {
 	d := r.Delivery
 	var p pull
 	if d.Number == 0 {
-		body := map[string]any{"title": "Smith story " + r.ID, "base": "main", "head": d.Branch, "draft": true, "body": r.receipt()}
+		body := map[string]any{
+			"title": "Smith story " + r.ID,
+			"base":  "main",
+			"head":  d.Branch,
+			"draft": true,
+			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes.",
+		}
 		if err := api(ctx, "POST", repositoryAPI+"/pulls", body, &p); err != nil {
 			return "", err
 		}
@@ -106,22 +112,7 @@ func (r *Report) receipt() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local `make verify` passed and independent review approved. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, len(r.Clarifications))
 	for _, e := range r.Evidence {
-		var action string
-		kind := bind(e.Criterion).kind
-		switch kind {
-		case "file":
-			action = fmt.Sprintf("Literal matches in `%s` increased from %d to %d", e.Reference, e.Before, e.After)
-		case "usage", "count":
-			flag := "--help"
-			if strings.HasSuffix(e.CheckID, "--h") {
-				flag = "-h"
-			}
-			action = fmt.Sprintf("`smith %s` exited 0 and printed usage", flag)
-			if kind == "count" {
-				action = fmt.Sprintf("`smith %s` exited 0 and printed the requested example once", flag)
-			}
-		}
-		fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, action)
+		fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, e.PublicSummary)
 	}
 	for i, c := range r.Delivery.Cycles {
 		fmt.Fprintf(&b, "\nCycle %d for `%s` · %s", i+1, c.Commit, c.Result)
@@ -139,8 +130,14 @@ func (r *Report) ready(ctx context.Context, c Cycle) error {
 	if _, err := r.draft(ctx, c.Commit); err != nil {
 		return err
 	}
-	if err := api(ctx, "PATCH", d.endpoint(), map[string]string{"body": r.receipt()}, nil); err != nil {
+	// The PR description belongs to its editors, including during CI.
+	comments := fmt.Sprintf("%s/issues/%d/comments", repositoryAPI, d.Number)
+	var comment struct{ ID int64 }
+	if err := api(ctx, "POST", comments, map[string]string{"body": r.receipt()}, &comment); err != nil {
 		return err
+	}
+	if comment.ID <= 0 {
+		return fmt.Errorf("cannot confirm evidence comment, inspect the draft")
 	}
 	if err := r.target(ctx); err != nil {
 		return err
@@ -157,7 +154,7 @@ func (r *Report) ready(ctx context.Context, c Cycle) error {
 		Data struct {
 			MarkPullRequestReadyForReview struct {
 				PullRequest struct {
-					ID, HeadRefOid, BaseRefOid string
+					ID, HeadRefOID, BaseRefOID string
 					IsDraft                    *bool
 				}
 			}
@@ -167,7 +164,7 @@ func (r *Report) ready(ctx context.Context, c Cycle) error {
 		return err
 	}
 	p := result.Data.MarkPullRequestReadyForReview.PullRequest
-	if p.ID != node || p.IsDraft == nil || *p.IsDraft || p.HeadRefOid != c.Commit || p.BaseRefOid != r.BaseCommit {
+	if p.ID != node || p.IsDraft == nil || *p.IsDraft || p.HeadRefOID != c.Commit || p.BaseRefOID != r.BaseCommit {
 		return fmt.Errorf("readiness uncertain, inspect pull request")
 	}
 	r.Outcome, r.Reason = "completed", "verified and ready for human review"

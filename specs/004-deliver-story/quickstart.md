@@ -33,3 +33,14 @@ The PR contained one added line. A separate check with a new file and an
 ignored file confirmed the command listed only the new file. The automated
 criterion checked the literal command text. This run exercised no retry,
 repair or merge. Reruns and repairs have scripted coverage only.
+
+## Post-review regression checks
+
+Run `go test ./internal/run -run 'TestDelivery|TestPublish|TestClassify'`.
+The scripted suite now covers mixed tracked and ignored files, a mismatched
+blob count, Git push URL rewriting, unrelated diagnostics in mixed logs,
+human edits during CI and an unconfirmed evidence comment. The CLI suite
+checks the recorded summaries for both help flags.
+
+The live run above predates the switch to a separate evidence comment.
+The revised handoff has been tested with scripted GitHub responses.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,11 +120,10 @@ func classify(log string, paths []string) (string, error) {
 		}
 		line = strings.TrimPrefix(strings.TrimSpace(line), "./")
 		if m := locationPattern.FindStringSubmatch(line); m != nil {
-			for _, path := range paths {
-				if path == m[1] {
-					diagnostic = bounded(private.ReplaceAllString(line, "[redacted]"))
-				}
+			if !slices.Contains(paths, m[1]) {
+				return "", fmt.Errorf("CI diagnostic outside changed files, inspect Verify")
 			}
+			diagnostic = bounded(private.ReplaceAllString(line, "[redacted]"))
 		}
 	}
 	if transient && diagnostic == "" {

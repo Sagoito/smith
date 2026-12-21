@@ -41,6 +41,11 @@ func TestPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Report{dir: t.TempDir(), BaseCommit: base, Review: &Review{Fingerprint: hash, Decision: "approve"}}
+	r.Evidence = []Evidence{{CriterionID: "AC1", Kind: "file", Reference: "edited", Expected: "reviewed", After: 2}}
+	if _, err := r.commit(t.Context(), base); err == nil {
+		t.Fatal("published incorrect occurrence count")
+	}
+	r.Evidence[0].After = 1
 	sha, err := r.commit(t.Context(), base)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +55,8 @@ func TestPublish(t *testing.T) {
 	}
 	remote := filepath.Join(t.TempDir(), "origin.git")
 	command("init", "-q", "--bare", remote)
-	if err := r.push(t.Context(), remote, "story", sha, ""); err != nil {
+	command("remote", "add", "origin", remote)
+	if err := r.push(t.Context(), "story", sha, ""); err != nil {
 		t.Fatal(err)
 	}
 	write("edited", "drift")
@@ -61,14 +67,15 @@ func TestPublish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.Evidence[0].Expected = "drift"
 	next, err := r.commit(t.Context(), sha)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.push(t.Context(), remote, "story", next, ""); err == nil {
+	if err := r.push(t.Context(), "story", next, ""); err == nil {
 		t.Fatal("overwrote existing branch")
 	}
-	if err := r.push(t.Context(), remote, "story", next, sha); err != nil {
+	if err := r.push(t.Context(), "story", next, sha); err != nil {
 		t.Fatal(err)
 	}
 }

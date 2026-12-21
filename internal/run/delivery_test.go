@@ -44,6 +44,10 @@ exec "` + realGit + `" "$@"`
 		{"pause", "units answered docs approve", "completed", 1},
 		{"local", "assess docs approve", "completed", 0},
 		{"budget", "assess wrong wrong wrong docs approve", "failed", 1},
+		{"ignored", "assess ignored approve", "needs_review", 0},
+		{"rewrite", "assess docs approve", "completed", 1},
+		{"uncertain", "assess docs approve", "failed", 1},
+		{"edited", "assess docs approve", "completed", 1},
 		{"success", "assess docs approve", "completed", 1},
 		{"blocked", "assess docs reject", "needs_review", 0},
 		{"auth", "assess docs approve", "failed", 0},
@@ -85,6 +89,10 @@ exec "` + realGit + `" "$@"`
 			write("Makefile", "verify:\n\t@true\n")
 			write("README.md", "original")
 			write("story", "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
+			if tc.mode == "ignored" {
+				write(".gitignore", "*.out\n")
+				write("story", "Document prerequisites\n## Acceptance criteria\n- README.md contains \"Install Go first\"\n- proof.out contains \"second criterion\"")
+			}
 			command("init", "-q", "-b", "main")
 			command("add", ".")
 			command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
@@ -93,8 +101,13 @@ exec "` + realGit + `" "$@"`
 			// Block all network protocols. Redirect the explicit push URL to disk.
 			command("config", "protocol.allow", "never")
 			command("config", "protocol.file.allow", "always")
-			command("config", "url."+remote+".insteadOf", originURL)
 			command("remote", "add", "origin", originURL)
+			if tc.mode == "rewrite" {
+				command("remote", "set-url", "--push", "origin", remote)
+				command("config", "url."+filepath.Join(home, "wrong")+".pushInsteadOf", originURL)
+			} else {
+				command("config", "url."+remote+".insteadOf", originURL)
+			}
 			r, err := Start(ctx, "story", tc.mode != "local")
 			if err != nil {
 				t.Fatal(err)
@@ -117,6 +130,18 @@ exec "` + realGit + `" "$@"`
 					t.Fatal(err)
 				}
 			}
+			if tc.mode == "ignored" && (len(r.Evidence) != 2 || r.Evidence[1].Outcome != "needs_review" || command("--git-dir="+remote, "for-each-ref") != "") {
+				t.Fatalf("ignored file published or verified: %+v", r.Evidence)
+			}
+			if tc.mode == "uncertain" && !strings.Contains(r.Reason, "cannot confirm evidence") {
+				t.Fatalf("unexpected failure: %s", r.Reason)
+			}
+			if tc.mode == "edited" {
+				body, err := os.ReadFile(filepath.Join(home, "body"))
+				if err != nil || string(body) != "human notes" {
+					t.Fatal("human description changed")
+				}
+			}
 			if tc.mode == "budget" && !strings.Contains(r.Reason, "three corrections") {
 				t.Fatalf("missing budget stop: %s", r.Reason)
 			}
@@ -136,7 +161,7 @@ exec "` + realGit + `" "$@"`
 				t.Fatalf("unexpected writes: %s", requests)
 			}
 			if tc.outcome == "completed" {
-				body, err := os.ReadFile(filepath.Join(home, "body"))
+				body, err := os.ReadFile(filepath.Join(home, "receipt"))
 				if err != nil || !strings.Contains(string(body), "AC1 verified") || !strings.Contains(string(body), "increased from 0 to") || strings.Contains(string(body), "private description") || strings.Contains(string(body), home) || !strings.Contains(string(body), "success") {
 					t.Fatalf("unsafe or incomplete evidence: %s", body)
 				}
@@ -165,6 +190,8 @@ func TestClassify(t *testing.T) {
 		{"main.go:1:2: token=private", "main.go:1:2: [redacted]", false},
 		{"TLS handshake timeout", "", false},
 		{"TLS handshake timeout\nmain.go:2: error", "", true},
+		{"TLS handshake timeout\nother.go:1:2: syntax error", "", true},
+		{"other.go:1:2: syntax error\nmain.go:1:2: undefined: name", "", true},
 		{"permission denied", "", true},
 		{"   ", "", true},
 	} {
@@ -186,5 +213,16 @@ func TestMissingWorkflow(t *testing.T) {
 	defer cancel()
 	if err := r.wait(ctx, &Cycle{Attempt: 1}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("wait = %v, want deadline", err)
+	}
+}
+
+func TestReceiptUsesRecordedSummary(t *testing.T) {
+	const summary = "`smith -h` exited 0 and printed usage"
+	r := Report{Delivery: &Delivery{}, Evidence: []Evidence{{
+		CriterionID: "AC1", CheckID: "opaque-id", PublicSummary: summary,
+		Criterion: "private requirements", Reference: "private path", Observed: "private output",
+	}}}
+	if got := r.receipt(); !strings.Contains(got, summary) || strings.Contains(got, "private requirements") || strings.Contains(got, "private path") || strings.Contains(got, "private output") {
+		t.Fatalf("unexpected receipt: %s", got)
 	}
 }

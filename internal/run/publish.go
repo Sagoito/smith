@@ -64,6 +64,17 @@ func (r *Report) commit(ctx context.Context, parent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Check the actual Git blobs. A worktree can contain ignored files that
+	// are absent from this tree even when another criterion changed a tracked file.
+	for _, e := range r.Evidence {
+		if e.Kind != "file" {
+			continue
+		}
+		data, err := process.Exec(ctx, "", "git", "cat-file", "blob", tree+":"+e.Reference)
+		if err != nil || e.After <= e.Before || strings.Count(string(data), e.Expected) != e.After {
+			return "", fmt.Errorf("%s does not match the publication tree", e.CriterionID)
+		}
+	}
 	old, err := git(ctx, "rev-parse", parent+"^{tree}")
 	if err != nil || old == tree {
 		return "", fmt.Errorf("no new verified tree to publish")
@@ -72,7 +83,7 @@ func (r *Report) commit(ctx context.Context, parent string) (string, error) {
 }
 
 // push uses a compare-and-swap lease. A repair must also fast-forward.
-func (r *Report) push(ctx context.Context, remote, branch, sha, previous string) error {
+func (r *Report) push(ctx context.Context, branch, sha, previous string) error {
 	parent := r.BaseCommit
 	if previous != "" {
 		parent = previous
@@ -81,7 +92,7 @@ func (r *Report) push(ctx context.Context, remote, branch, sha, previous string)
 		return fmt.Errorf("unexpected publication parent")
 	}
 	ref := "refs/heads/" + branch
-	_, err := process.IndexGit(ctx, filepath.Join(r.dir, "push-index"), nil, "-c", "push.followTags=false", "push", "--force-with-lease="+ref+":"+previous, remote, sha+":"+ref)
+	_, err := process.IndexGit(ctx, filepath.Join(r.dir, "push-index"), nil, "-c", "push.followTags=false", "push", "--force-with-lease="+ref+":"+previous, "origin", sha+":"+ref)
 	if err != nil {
 		return fmt.Errorf("push failed, check Git authentication and branch ownership: %w", err)
 	}

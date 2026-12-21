@@ -8,19 +8,22 @@ An engineer opts into delivery when submitting a story. Given approval and passi
 local evidence, Smith opens one draft against the original main revision.
 A clarification preserves this choice. Without consent or with a blocked verdict,
 the candidate stays local. A changed target or changed candidate stops publication.
+Every file criterion must hold on the proposed revision, including in multi-file stories.
 
 ### US2 · Decide readiness (P1)
 
 A reviewer receives a link with the checked revision, evidence per criterion,
 independent decision and required check result. Only a successful current cycle
 allows readiness. Missing checks, stale results and ambiguous responses leave
-the change for manual inspection. The reviewer owns merge.
+the change for manual inspection. Preserve any description edits and confirm
+the evidence comment before requesting review. The reviewer owns merge.
 
 ### US3 · Handle a failed cycle (P2)
 
 Given a transient network failure, Smith may repeat the same checks once.
 Given a diagnostic on a changed file, Smith may repair, reverify and update
 the same draft once. Unknown or repeated failures stop with a reason.
+An unrelated diagnostic blocks both retry paths even alongside a known error.
 
 ## Requirements
 

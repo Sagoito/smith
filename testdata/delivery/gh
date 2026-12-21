@@ -30,6 +30,7 @@ case "$5 $6" in
       cat > "$HOME/body"
       grep -q '"draft":true' "$HOME/body"
       echo "$sha" > "$HOME/initial"
+      if [ "$mode" = edited ]; then printf 'human notes' > "$HOME/body"; fi
     fi
     [ "$mode" != stale ] || sha=wrong
     cat <<JSON
@@ -59,6 +60,9 @@ JSON
     else echo '{"jobs":[{"name":"verify","conclusion":"success"}]}'; fi ;;
   'POST repos/Sagoito/smith/actions/runs/8/rerun') touch "$HOME/retried" ;;
   'PATCH repos/Sagoito/smith/pulls/7') cat > "$HOME/body" ;;
+  'POST repos/Sagoito/smith/issues/7/comments')
+    cat > "$HOME/receipt"
+    if [ "$mode" = uncertain ]; then echo '{}'; else echo '{"id":42}'; fi ;;
   'POST graphql')
     grep -q markPullRequestReadyForReview
     echo "{\"data\":{\"markPullRequestReadyForReview\":{\"pullRequest\":{\"id\":\"node\",\"isDraft\":false,\"headRefOid\":\"$sha\",\"baseRefOid\":\"$base\"}}}}"
