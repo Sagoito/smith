@@ -198,6 +198,10 @@ matched before editing needs review unless the change adds another occurrence.
 | M2 · [Clarification](specs/002-clarify-resume/spec.md) | Ask, pause and resume the same run in interactive or headless mode |
 | M3 · [Verification](specs/003-verify-story/spec.md) | Managed worktrees, sandboxed execution and independent review |
 | M4 · [Delivery](specs/004-deliver-story/spec.md) | Draft PR, bounded CI repair and human review |
+| M5 · [Behavioral verification](specs/005-verify-behavior/spec.md) (proposed) | Deliver code with independent evidence and additive regression tests |
+
+The [M5 autonomy audit](docs/evaluations/m5/README.md) compares two live code
+stories with independent checks and identifies where Smith still needs help.
 
 Use Smith for its own development as each capability becomes reliable.
 Read the [architecture](docs/architecture.md) and [constitution](.specify/memory/constitution.md)
