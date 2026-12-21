@@ -17,17 +17,17 @@ Goal: report an exact local or released identity. Test both builds independently
 
 Goal: six separately observable results and one reliable verdict. Test every non-success result.
 
-- [ ] T006 [P] [US2] Test aggregate result handling and actual dependency wiring in testdata/verify-aggregate.sh and internal/run/delivery_test.go against [Verification.results](data-model.md).
-- [ ] T007 [P] [US2] Factor shared Makefile leaves, keep the full test suite and verify nonempty acceptance selection. Exercise the trusted snapshot path in internal/run/baseline_test.go.
+- [X] T006 [P] [US2] Test aggregate result handling and actual dependency wiring in testdata/verify-aggregate.sh and internal/run/delivery_test.go against [Verification.results](data-model.md).
+- [X] T007 [P] [US2] Factor shared Makefile leaves, keep the full test suite and verify nonempty acceptance selection. Exercise the trusted snapshot path in internal/run/baseline_test.go.
 - [ ] T008 [US2] Update .github/workflows/verify.yml using [Verification.identity](data-model.md) and [Verification.results](data-model.md). Run actionlint and a draft PR rehearsal.
 
 ## US3 · Rehearse artifacts
 
 Goal: one reproducible matrix. Test archive contents, checksum rejection and the extracted command.
 
-- [ ] T009 [US3] Protect release policy paths in internal/run/baseline.go with positive and negative tests in internal/run/baseline_test.go.
-- [ ] T010 [US3] Implement .goreleaser.yaml and scripts/check-release-assets.sh for [Distribution.assets](data-model.md) and [Distribution.revision](data-model.md). Rehearse without publishing.
-- [ ] T011 [US3] Document native extraction, version and corruption checks in docs/release.md. Add a combined packaging test to .github/workflows/verify.yml.
+- [X] T009 [US3] Protect release policy paths in internal/run/baseline.go with positive and negative tests in internal/run/baseline_test.go.
+- [X] T010 [US3] Implement .goreleaser.yaml and scripts/check-release-assets.sh for [Distribution.assets](data-model.md) and [Distribution.revision](data-model.md). Rehearse without publishing.
+- [X] T011 [US3] Document native extraction, version and corruption checks in docs/release.md. Add a combined packaging test to .github/workflows/verify.yml.
 
 ## US4 · Automate reviewed releases
 
