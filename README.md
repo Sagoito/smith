@@ -109,6 +109,9 @@ Subsequent checks identify the candidate by fingerprint. A passing check can sup
 [structured observations](specs/009-criterion-evidence/contracts/observations.md)
 for exact, unique story criteria. Plain text provides diagnostics only.
 Uncovered criteria and changes to tests still require human review.
+When Smith recognizes [new Go tests](specs/010-test-additions/spec.md),
+the review reason names them. This describes the source change only.
+Check the test results separately.
 
 ## Answer a question
 

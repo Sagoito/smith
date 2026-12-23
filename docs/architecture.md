@@ -187,3 +187,15 @@ the passing attempt's fingerprint, then matches unique observations by exact
 criterion text. The private report retains the observation. The public
 summary identifies the check. Existing file and help checks take precedence.
 Test changes still require human review.
+
+### Test additions
+
+[010](../specs/010-test-additions/spec.md) describes the source change in
+the private review reason. Smith compares against the base Git blob even
+when the worker staged edits. It removes newly declared test functions
+and their separating lines in memory and checks the remaining bytes.
+New files may contain ordinary imports from a small reviewed set and test
+functions. A mixed or uncertain edit keeps the ordinary test blocker.
+
+This description cannot establish that a test ran, caught a regression
+or preserved the existing suite. All test edits still require review.

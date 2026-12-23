@@ -66,6 +66,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess unrelated approve", 1, "needs_review"},
 		{"docs", "assess additional approve", 0, "completed"},
 		{"docs", "assess new-test approve", 1, "needs_review"},
+		{"docs", "assess mixed-tests approve", 1, "needs_review"},
 		{"docs", "assess late-question", 1, "needs_review"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
 		{"docs", "assess weak approve", 1, "needs_review"},
@@ -242,8 +243,11 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 					t.Fatal(r.Reason)
 				}
 			}
-			if s.steps == "assess new-test approve" && (len(r.Checks) != 2 || r.Checks[0].Exit != 0 || r.Review == nil || !strings.Contains(r.Reason, "main_test.go")) {
+			if s.steps == "assess new-test approve" && (len(r.Checks) != 2 || r.Checks[0].Exit != 0 || r.Review == nil || !strings.Contains(r.Reason, "added main_test.go TestInstall")) {
 				t.Fatal("expected sandbox evidence and a human test review")
+			}
+			if s.steps == "assess mixed-tests approve" && (!strings.Contains(r.Reason, "other_test.go") || strings.Contains(r.Reason, "added")) {
+				t.Fatal(r.Reason)
 			}
 			if s.steps == "assess late-question" && (!strings.Contains(r.Reason, "retention") || len(r.ChangedPaths) != 1) {
 				t.Fatal("lost implementation question or partial work")

@@ -1,0 +1,2 @@
+- [x] Both observed types of addition have measurable outcomes.
+- [x] Ambiguity and authority are explicit.
