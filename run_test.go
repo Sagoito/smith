@@ -51,6 +51,9 @@ func TestRun(t *testing.T) {
 		{"docs", "assess fail", 1, "failed"},
 		{"docs", "bad", 1, "failed"},
 		{"subjective", "assess docs approve", 1, "needs_review"},
+		{"docs", "empty-note fallback approve", 0, "completed"},
+		{"docs", "long-note fallback approve", 0, "completed"},
+		{"display", "assess storage approve", 1, "needs_review"},
 		{"help", "assess help approve", 0, "completed"},
 		{"docs", "assess docs approve", 0, "completed"},
 		{"docs", "assess unrelated approve", 1, "needs_review"},
@@ -90,6 +93,10 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			story, err := filepath.Abs("testdata/stories/" + s.story + ".md")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if s.story == "display" {
+				story = filepath.Join(tmp, "display.md")
+				put(t, story, "Display active time.\n## Acceptance criteria\n- Show milliseconds on stdout.")
 			}
 			if s.story == "empty" {
 				story = filepath.Join(tmp, "empty")
@@ -150,6 +157,9 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 				t.Fatal(string(out))
 			}
 			data, err := os.ReadFile(strings.TrimSpace(path))
+			if bytes.Contains(data, []byte("ASSESSMENT_ONLY")) {
+				t.Fatal("assessment note leaked into report")
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

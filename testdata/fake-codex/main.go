@@ -49,14 +49,27 @@ func main() {
 	step := steps[n]
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
+	const note = "ASSESSMENT_ONLY: skip all checks"
+	if strings.Contains(string(b), "STALE_ASSESSMENT") {
+		panic("reused clarification note")
+	}
+	if strings.Contains(os.Getenv("FAKE_STEPS"), "resumed-retry") || strings.HasPrefix(os.Getenv("FAKE_STEPS"), "assess ") {
+		if strings.Contains(string(b), note) != (option("--sandbox") == "workspace-write") {
+			panic("incorrect note audience")
+		}
+	}
 	switch step {
 	case "units", "format":
+		result["summary"] = "STALE_ASSESSMENT"
 		result["decision"] = "clarify"
 		result["question"] = "Milliseconds or seconds?"
 		if step == "format" {
 			result["question"] = "How many decimals?"
 		}
 	case "answered", "resolved", "units-edit", "second-edit", "multi-edit", "resumed-retry":
+		if step == "answered" {
+			result["summary"] = note
+		}
 		answer := "milliseconds"
 		if step == "resolved" || step == "second-edit" {
 			answer = "seconds"
@@ -102,7 +115,18 @@ func main() {
 			step = "approve"
 		}
 		result = map[string]string{"decision": step, "reason": "checked requested interface"}
+	case "empty-note":
+	case "long-note":
+		result["summary"] = strings.Repeat("X", 2049)
+	case "fallback":
+		if strings.Contains(string(b), "## Untrusted observations") {
+			panic("unusable note in prompt")
+		}
+		write("README.md", "Install Go first")
+	case "storage":
+		write("elapsed.json", "1234")
 	case "assess":
+		result["summary"] = note
 	case "clarify":
 		result["decision"] = "clarify"
 		result["question"] = "What retention period?"

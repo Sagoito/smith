@@ -8,23 +8,23 @@ Paths are relative to the project root. Field constraints live in [data-model.md
 
 ## Phase 2 — Foundations
 
-- [ ] T002 Record baseline runner, target, tool versions and assignments for Trial.variant in a private trial log following specs/007-feature-handoff/quickstart.md.
+- [x] T002 Record baseline runner, target, tool versions and assignments for Trial.variant in a private trial log following specs/007-feature-handoff/quickstart.md.
 
 ## Phase 3 — US1 Plan one feature (P1)
 
 Goal and independent test. Capture an accepted assessment in two engineer invocations with no extra model call.
 
-- [ ] T003 [P] [US1] Add unique note and repair markers to testdata/fake-codex/main.go and assert call order in run_test.go.
-- [ ] T004 [P] [US1] Test note placement, omission and prompt versioning in agents/prompts_test.go against Assessment.note.
-- [ ] T005 [US1] Update agents/assessor/instructions.md, agents/engineer/instructions.md and agents/prompts.go for the advisory Assessment.note contract.
-- [ ] T006 [US1] Select and forward Assessment.note within Assessment.scope in internal/run/run.go and internal/run/implement.go on initial and correction calls.
+- [x] T003 [P] [US1] Add unique note and repair markers to testdata/fake-codex/main.go and assert call order in run_test.go.
+- [x] T004 [P] [US1] Test note placement, omission and prompt versioning in agents/prompts_test.go against Assessment.note.
+- [x] T005 [US1] Update agents/assessor/instructions.md, agents/engineer/instructions.md and agents/prompts.go for the advisory Assessment.note contract.
+- [x] T006 [US1] Select and forward Assessment.note within Assessment.scope in internal/run/run.go and internal/run/implement.go on initial and correction calls.
 
 ## Phase 4 — US2 Protect independent judgment (P1)
 
 Goal and independent test. A misleading note cannot clear a blocker or survive a new decision.
 
-- [ ] T007 [P] [US2] Exercise clarification, superseded observations and base drift for Assessment.scope in resume_test.go.
-- [ ] T008 [P] [US2] Exercise misleading, empty and oversized Assessment.note inputs in run_test.go. Assert the reviewer never receives the note and a storage-only change stays blocked.
+- [x] T007 [P] [US2] Exercise clarification, superseded observations and base drift for Assessment.scope in resume_test.go.
+- [x] T008 [P] [US2] Exercise misleading, empty and oversized Assessment.note inputs in run_test.go. Assert the reviewer never receives the note and a storage-only change stays blocked.
 
 ## Phase 5 — US3 Compare outcomes (P2)
 

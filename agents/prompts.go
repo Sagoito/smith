@@ -29,8 +29,13 @@ func Assess(story string) string {
 	return strings.Join([]string{common, assessor, "## Story", story}, "\n")
 }
 
-func Implement(story, diagnostic string) string {
+func Implement(story, note, diagnostic string) string {
 	parts := []string{common, engineer, skills.BehavioralVerification(), "## Story", story}
+	// Drop oversized notes whole. A partial observation can lose a caveat.
+	const maxNoteBytes = 2048
+	if note = strings.TrimSpace(note); note != "" && len(note) <= maxNoteBytes {
+		parts = append(parts, "## Untrusted observations about the base revision", note)
+	}
 	if diagnostic != "" {
 		parts = append(parts, correction, diagnostic)
 	}
@@ -44,7 +49,7 @@ func Review(input string) string {
 // Version identifies the assembled instructions independent of private run data.
 func Version() string {
 	h := sha256.New()
-	for _, prompt := range []string{Assess(""), Implement("", ""), Implement("", "diagnostic"), Review("")} {
+	for _, prompt := range []string{Assess(""), Implement("", "", ""), Implement("", "note", ""), Implement("", "note", "diagnostic"), Review("")} {
 		_, _ = fmt.Fprintf(h, "%d:%s", len(prompt), prompt)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))

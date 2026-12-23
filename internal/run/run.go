@@ -188,7 +188,7 @@ func (r *Report) perform(ctx context.Context, s Story) error {
 		r.NextAction = next
 		return nil
 	}
-	return r.implement(ctx, s, raw, r.Models.Implement)
+	return r.implement(ctx, s, raw, res.Summary)
 }
 func (r *Report) clean(ctx context.Context) error {
 	head, err := git(ctx, "rev-parse", "HEAD")

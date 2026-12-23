@@ -10,7 +10,7 @@ import (
 	"smith/agents"
 )
 
-func (r *Report) implement(ctx context.Context, s Story, raw, model string) error {
+func (r *Report) implement(ctx context.Context, s Story, raw, note string) error {
 	dir, err := os.MkdirTemp(r.dir, "trusted-")
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 		r.Outcome, r.Reason = "running", ""
 		r.Review = nil
 		r.Evidence = nil
-		res, err := r.call(ctx, "implementation", model, "workspace-write", agents.Implement(raw, diagnostic))
+		res, err := r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, note, diagnostic))
 		if err != nil {
 			return err
 		}

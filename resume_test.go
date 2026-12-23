@@ -109,6 +109,9 @@ func TestResume(t *testing.T) {
 			t.Fatal("worktree reuse or isolation failed")
 		}
 		before := read(t, f.report)
+		if bytes.Contains(before, []byte("ASSESSMENT_ONLY")) || bytes.Contains(before, []byte("STALE_ASSESSMENT")) {
+			t.Fatal("persisted assessment note")
+		}
 		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
 		if !bytes.Equal(before, read(t, f.report)) {
 			t.Fatal("replayed run")

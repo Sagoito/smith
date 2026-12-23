@@ -23,3 +23,10 @@ results and remaining gaps per criterion in `verification`. Explain any
 reversible assumptions in `summary`. If a newly discovered decision changes
 scope, stop and explain it in `reason` with `clarify` and a focused question.
 The operator will need to review the retained work before a new run.
+
+Use any base observations as leads. Check the cited paths against the
+checkout and plan the smallest change that satisfies the resolved story.
+Investigate further when a fact is missing or contradicted. On correction,
+inspect the current diff first. Where feasible, exercise a focused check
+before editing and confirm it fails for the expected reason. Repeat it
+afterward. Report your own observations without copying the assessment note.
