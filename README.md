@@ -89,6 +89,26 @@ counts depend on provider events. Unavailable costs are null. Reports can includ
 local paths and check diagnostics. Smith also saves the original story and
 clarification history there. Keep reports private.
 
+## Exercise the built CLI
+
+Smith can run a project-owned behavioral check before editing and on each
+candidate. The assessor can select one matching Python file from the base
+commit's `testdata/smith/` directory. The host builds the root Go CLI and
+runs the original script in the verification sandbox. A mismatch goes back
+to the engineer within the existing correction budget. A broken check or a
+check already passing on the base stops the run. No selection skips this
+extra check.
+
+The [display check](testdata/smith/show_active_ms.py) exercises saved reports
+and looks for changes to a neighboring command. The [Doctor check](testdata/smith/doctor_missing_path.py)
+controls which tools are available. See the [probe contract](specs/008-behavior-probes/contracts/probe.md)
+before adding a check. Only enable reviewed scripts in trusted projects.
+
+Inspect the private report's Checks. Attempt zero describes the base.
+Subsequent checks identify the candidate by fingerprint. These extra
+observations can catch defects before review. Existing limits on criterion
+coverage and changes to tests still apply.
+
 ## Answer a question
 
 On a terminal Smith asks directly. Type an answer to continue. Blank input,
