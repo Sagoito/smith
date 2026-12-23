@@ -22,7 +22,11 @@ func (r *Report) check(ctx context.Context, goRoot, scratch string, n int, hash,
 			return c, err
 		}
 		c.Exit = exit.ExitCode()
-		out = append(out, exit.Stderr...)
+		// Exit 10 reserves stdout for the probe's failure observation.
+		// Launcher warnings on stderr are neither evidence nor repair advice.
+		if label != "probe" || c.Exit != probeMismatch {
+			out = append(out, exit.Stderr...)
+		}
 	}
 	c.Diagnostic = bounded(string(out))
 	r.Checks = append(r.Checks, c)

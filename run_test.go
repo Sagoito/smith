@@ -48,6 +48,7 @@ func TestRun(t *testing.T) {
 		{"docs", "probe-bad", 1, "failed"},
 		{"docs", "probe-green", 1, "failed"},
 		{"docs", "probe-error", 1, "failed"},
+		{"docs", "probe-silent", 1, "failed"},
 		{"help", "assess duplicate duplicate duplicate duplicate", 1, "failed"},
 		{"help", "assess broken broken broken broken", 1, "failed"},
 		{"help", "assess wrong wrong wrong wrong", 1, "failed"},
@@ -101,6 +102,7 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
     sys.exit(10)
 print("verified")`)
 				put(t, filepath.Join(dir, "green.py"), "print('already passes')")
+				put(t, filepath.Join(dir, "silent.py"), "import sys; print('launcher warning', file=sys.stderr); sys.exit(10)")
 				put(t, filepath.Join(dir, "error.py"), "raise RuntimeError('setup failed')")
 			}
 			command(t, repo, "git", "add", ".")
@@ -202,7 +204,7 @@ print("verified")`)
 				if !strings.Contains(r.Reason, "already passes") {
 					t.Fatal(r.Reason)
 				}
-			case "probe-error":
+			case "probe-error", "probe-silent":
 				if !strings.Contains(r.Reason, "could not establish") {
 					t.Fatal(r.Reason)
 				}

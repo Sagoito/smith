@@ -11,6 +11,8 @@ import (
 	"smith/internal/process"
 )
 
+const probeMismatch = 10
+
 const probeDir = "testdata/smith/"
 
 var probeFile = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}\.py$`)
@@ -76,7 +78,7 @@ func (r *Report) probe(ctx context.Context, b baseline, scratch string, attempt 
 			return fmt.Errorf("base already passes %s, confirm the intended change", b.probe)
 		}
 		return nil
-	case 10:
+	case probeMismatch:
 		if strings.TrimSpace(c.Diagnostic) != "" {
 			if attempt == 0 {
 				return nil
