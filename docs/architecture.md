@@ -2,6 +2,8 @@
 
 **Decision record for the first release** · The platform's own Go repository is its first target. One engineer submits a story with acceptance criteria. The expected result is a pull request a human can review, with evidence for each criterion. A blocked run reports what it needs and preserves the work.
 
+See the [product vision](vision.md) for longer-term goals and the [research notes](engineering-research.md) for evidence behind proposed changes.
+
 ## Stack and ownership
 
 | Component | Responsibility |

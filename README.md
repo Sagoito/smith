@@ -8,6 +8,8 @@ in the Codex sandbox and asks a fresh read-only session to review the result.
 By default the patch stays local. With `--deliver`, Smith can publish a draft
 and request human review after CI passes. A human owns the merge.
 
+See the [product vision](docs/vision.md) for the intended workflow and current priorities.
+
 ## Try it
 
 From the repository root, run `make doctor`. It checks whether Go, Git, Codex and
@@ -194,6 +196,10 @@ When changing guidance, include a case that demonstrates the behavior.
 See the [review regression](specs/003-verify-story/quickstart.md#reproduce-the-display-regression).
 
 ## Engineering evaluations
+
+The [handoff trials](specs/007-feature-handoff/results.md) found two changes
+to unrelated command output despite positive reviews. See the
+[optional run metrics](docs/run-metrics.md) for comparing feature trials.
 
 The [M1 live evaluation](docs/evaluations/m1/README.md) records six stories,
 token usage, an unsuccessful run and a verification regression. Follow its
