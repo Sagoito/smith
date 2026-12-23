@@ -216,3 +216,12 @@ limit bounds source bytes in memory. Larger trees, symlinks, submodules
 and projects that need ignored files or a live checkout can require
 manual verification. A recorded base failure is evidence for review.
 Only the existing criterion checks can establish story coverage.
+
+### Replay diagnostics
+
+[012](../specs/012-replay-diagnostics/spec.md) records elapsed time for
+each replay check, including source materialization and cleanup. After
+validating Go events the host extracts output from failing named tests
+for the private diagnostic. Raw bounded output remains the fallback if
+no failure message can be attributed. The original decision still comes
+from the event stream and the independent review gates still apply.

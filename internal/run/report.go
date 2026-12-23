@@ -48,6 +48,7 @@ type Attempt struct {
 	Currency                   *string
 }
 type Check struct {
+	Elapsed                              time.Duration `json:",omitempty"`
 	ID, Command, Diagnostic, Fingerprint string
 	Attempt, Exit                        int
 }

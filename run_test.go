@@ -66,6 +66,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess unrelated approve", 1, "needs_review"},
 		{"docs", "assess additional approve", 0, "completed"},
 		{"docs", "assess new-test approve", 1, "needs_review"},
+		{"docs", "assess setup-test approve", 1, "needs_review"},
 		{"docs", "assess mixed-tests approve", 1, "needs_review"},
 		{"docs", "assess late-question", 1, "needs_review"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
@@ -96,7 +97,7 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 					t.Fatal(err)
 				}
 			}
-			if s.steps == "assess new-test approve" {
+			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
 			}
 			if strings.HasPrefix(s.steps, "probe") {
@@ -246,12 +247,24 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 					t.Fatal(r.Reason)
 				}
 			}
-			if s.steps == "assess new-test approve" {
+			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
 				if len(r.Checks) != 6 || r.Review == nil || !strings.Contains(r.Reason, "added main_test.go TestInstall") || !strings.Contains(r.Reason, "Original named outcomes unchanged (1)") {
 					t.Fatalf("unexpected test review %s, checks %+v", r.Reason, r.Checks)
 				}
 				for i, id := range []string{"1-original-base", "1-original-production", "1-added-base", "1-added-candidate"} {
 					c := r.Checks[i+2]
+					if c.Elapsed <= 0 {
+						t.Fatal("missing replay timing", id)
+					}
+					if i == 2 {
+						want := "missing installation guidance"
+						if s.steps == "assess setup-test approve" {
+							want = "missing setup fixture"
+						}
+						if !strings.Contains(c.Diagnostic, want) || strings.Contains(c.Diagnostic, `"Action":`) {
+							t.Fatal(c.Diagnostic)
+						}
+					}
 					if c.ID != id || c.Fingerprint != r.Review.Fingerprint || (i == 2) != (c.Exit == 1) || i != 2 && c.Exit != 0 {
 						t.Fatal(c)
 					}

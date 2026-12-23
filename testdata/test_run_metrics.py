@@ -20,6 +20,20 @@ class MetricsTest(TestCase):
         self.assertNotIn("input_tokens", row)
         self.assertEqual(row["assessment_calls"], 2)
 
+    def test_replay_time(self):
+        checks = [dict(ID="1-added-base", Elapsed=1500000, Diagnostic="PRIVATE", Exit=1),
+                  dict(ID="1-original-base", Elapsed=1500000),
+                  dict(ID="1-verify", Elapsed=5000000)]
+        self.report["Checks"] = checks
+        row = metrics.summary(self.report, "baseline")
+        self.assertEqual((row["replay_checks"], row["replay_ms"]), (2, 3))
+        self.assertNotIn("PRIVATE", json.dumps(row))
+        checks[0]["Elapsed"] = -1
+        with self.assertRaises(ValueError):
+            metrics.summary(self.report, "baseline")
+        del checks[0]["Elapsed"]
+        self.assertNotIn("replay_ms", metrics.summary(self.report, "baseline"))
+
     def test_invalid(self):
         for field, value in (("Outcome", "running"), ("Outcome", "needs_clarification"),
                              ("ActiveElapsed", "PRIVATE"), ("ActiveElapsed", -1)):
