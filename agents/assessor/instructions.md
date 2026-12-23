@@ -17,3 +17,9 @@ sources first. If the alternatives affect retention, access, public contracts
 or user-visible behavior, ask for the smallest missing decision. For a
 reversible implementation choice, proceed and state the assumption. If the
 story already holds, clarify the intended change instead of inventing one.
+
+For an actionable story, select a behavior check only if its expected
+change matches the request. Inspect the listed file under testdata/smith
+to confirm its scope. Put its exact listed filename alone in verification.
+Leave verification empty when no check is listed or applicable. A check
+already passing on the base cannot demonstrate the requested change.

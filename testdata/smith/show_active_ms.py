@@ -1,4 +1,4 @@
-"""Check an inspected Smith candidate binary using disposable saved reports."""
+"""Check active milliseconds on show without changing run."""
 import json
 from pathlib import Path
 import re
@@ -33,7 +33,7 @@ def check(binary, root):
         if duration is not None:
             valid = valid and re.search(rf"(?<![\d.]){duration // 1000000}\s*ms\b", result.stdout)
         if not valid:
-            failures.append((outcome, duration))
+            failures.append(f"{outcome} with saved ns={duration} failed output, exit, model or report preservation checks")
     print(f"{4-len(failures)}/4 saved-report cases passed")
     # Exercise the shared printer without authentication or a model.
     story = root / "story.md"
@@ -45,7 +45,8 @@ def check(binary, root):
     if re.search(r"\d+\s*ms\b", failed.stdout):
         failures.append("Scope drift: run now prints elapsed time")
     if failures:
-        raise SystemExit(f"Failed cases {failures}")
+        print("; ".join(failures))
+        raise SystemExit(10)
     print("Unrelated run output preserved")
 
 

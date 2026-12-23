@@ -43,6 +43,11 @@ func TestRun(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	cases := []scenario{
+		{"subjective", "probe wrong probe-fix approve", 1, "needs_review"},
+		{"docs", "probe replace-probe approve", 1, "needs_review"},
+		{"docs", "probe-bad", 1, "failed"},
+		{"docs", "probe-green", 1, "failed"},
+		{"docs", "probe-error", 1, "failed"},
 		{"help", "assess duplicate duplicate duplicate duplicate", 1, "failed"},
 		{"help", "assess broken broken broken broken", 1, "failed"},
 		{"help", "assess wrong wrong wrong wrong", 1, "failed"},
@@ -84,6 +89,19 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 				if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("Example: Install Go first"), 0600); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if strings.HasPrefix(s.steps, "probe") {
+				dir := filepath.Join(repo, "testdata", "smith")
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(dir, "check.py"), `import subprocess, sys
+if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
+    print("expected fixed output")
+    sys.exit(10)
+print("verified")`)
+				put(t, filepath.Join(dir, "green.py"), "print('already passes')")
+				put(t, filepath.Join(dir, "error.py"), "raise RuntimeError('setup failed')")
 			}
 			command(t, repo, "git", "add", ".")
 			command(t, repo, "git", "-c", "user.name=Tests", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
@@ -164,6 +182,30 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			}
 			if s.exit == 0 && (r.Review == nil || r.Review.Decision != "approve" || r.Review.Fingerprint != r.Checks[len(r.Checks)-1].Fingerprint) {
 				t.Fatal("missing independent approval")
+			}
+			switch s.steps {
+			case "probe wrong probe-fix approve":
+				if len(r.Checks) != 7 || r.Checks[1].Attempt != 0 || r.Checks[1].Fingerprint != r.BaseCommit ||
+					r.Checks[1].Exit != 10 || r.Checks[3].Exit != 10 || r.Checks[5].Exit != 0 ||
+					r.Checks[5].Fingerprint != r.Review.Fingerprint || r.Attempts[1].Assignment != r.Attempts[2].Assignment {
+					t.Fatalf("unexpected probe history: %+v", r.Checks)
+				}
+			case "probe replace-probe approve":
+				if len(r.Checks) != 2 || !strings.Contains(r.Reason, "policy change") {
+					t.Fatal(r.Reason)
+				}
+			case "probe-bad":
+				if r.Candidate != "" || !strings.Contains(r.Reason, "unavailable") {
+					t.Fatal(r.Reason)
+				}
+			case "probe-green":
+				if !strings.Contains(r.Reason, "already passes") {
+					t.Fatal(r.Reason)
+				}
+			case "probe-error":
+				if !strings.Contains(r.Reason, "could not establish") {
+					t.Fatal(r.Reason)
+				}
 			}
 			if s.steps == "assess new-test approve" && (len(r.Checks) != 2 || r.Checks[0].Exit != 0 || r.Review == nil || !strings.Contains(r.Reason, "main_test.go")) {
 				t.Fatal("expected sandbox evidence and a human test review")

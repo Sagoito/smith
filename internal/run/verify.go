@@ -87,6 +87,9 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	if err != nil {
 		return err
 	}
+	if err := r.probe(ctx, b, scratch, n, hash); err != nil {
+		return err
+	}
 	args, err := b.verifyArgs(ctx)
 	if err != nil {
 		return err

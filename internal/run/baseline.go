@@ -13,8 +13,8 @@ import (
 )
 
 type baseline struct {
-	dir, goRoot string
-	hashes      map[string][32]byte
+	dir, goRoot, probe string
+	hashes             map[string][32]byte
 }
 
 func protected(path string) bool {
