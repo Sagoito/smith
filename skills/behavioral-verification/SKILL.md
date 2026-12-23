@@ -15,3 +15,9 @@ When implementing, exercise the requested interface where possible. When
 reviewing, inspect the code and supplied evidence within the review permissions.
 Cite where the user encounters the result and distinguish observed behavior
 from assumptions.
+
+When changing a shared function, trace its other callers. Identify one
+neighboring operation that should stay unchanged. Prefer an edit at the
+requested interface when the shared change would affect that operation.
+Check the neighboring behavior during implementation and flag unintended
+changes during review, even when the requested example passes.
