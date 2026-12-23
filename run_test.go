@@ -43,6 +43,10 @@ func TestRun(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	cases := []scenario{
+		{"mapped", "probe mapped approve", 0, "completed"},
+		{"mapped", "probe mapped-test approve", 1, "needs_review"},
+		{"extra", "probe mapped approve", 1, "needs_review"},
+		{"duplicate", "probe mapped approve", 1, "needs_review"},
 		{"subjective", "probe wrong probe-fix approve", 1, "needs_review"},
 		{"docs", "probe replace-probe approve", 1, "needs_review"},
 		{"docs", "probe-bad", 1, "failed"},
@@ -96,11 +100,15 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 				if err := os.MkdirAll(dir, 0700); err != nil {
 					t.Fatal(err)
 				}
+				success := `print("verified")`
+				if strings.Contains(s.steps, " mapped") {
+					success = `print('["smith_v1",["Print fixed.","PRIVATE fixed"],["Exit successfully.","exit zero"]]')`
+				}
 				put(t, filepath.Join(dir, "check.py"), `import subprocess, sys
 if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
     print("expected fixed output")
     sys.exit(10)
-print("verified")`)
+`+success)
 				put(t, filepath.Join(dir, "green.py"), "print('already passes')")
 				put(t, filepath.Join(dir, "silent.py"), "import sys; print('launcher warning', file=sys.stderr); sys.exit(10)")
 				put(t, filepath.Join(dir, "error.py"), "raise RuntimeError('setup failed')")
@@ -110,6 +118,17 @@ print("verified")`)
 			story, err := filepath.Abs("testdata/stories/" + s.story + ".md")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if strings.Contains(s.steps, " mapped") {
+				story = filepath.Join(tmp, "mapped.md")
+				body := "Update output.\n## Acceptance criteria\n- Exit successfully.\n- Print fixed."
+				switch s.story {
+				case "extra":
+					body += " Also print more."
+				case "duplicate":
+					body += "\n- Print fixed."
+				}
+				put(t, story, body)
 			}
 			if s.story == "empty" {
 				story = filepath.Join(tmp, "empty")
@@ -186,6 +205,20 @@ print("verified")`)
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "probe mapped approve", "probe mapped-test approve":
+				if len(r.Evidence) < 2 || r.Evidence[0].Observed != "exit zero" || r.Evidence[0].CheckID != "1-probe" {
+					t.Fatalf("misattributed evidence: %+v", r.Evidence)
+				}
+				if s.story == "mapped" {
+					if r.Evidence[1].Observed != "PRIVATE fixed" || strings.Contains(r.Evidence[1].PublicSummary, "PRIVATE") {
+						t.Fatalf("incorrect evidence: %+v", r.Evidence[1])
+					}
+					if s.exit == 1 && !strings.Contains(r.Reason, "test change") {
+						t.Fatal(r.Reason)
+					}
+				} else if r.Evidence[1].Outcome != "needs_review" {
+					t.Fatal(r.Evidence)
+				}
 			case "probe wrong probe-fix approve":
 				if len(r.Checks) != 7 || r.Checks[1].Attempt != 0 || r.Checks[1].Fingerprint != r.BaseCommit ||
 					r.Checks[1].Exit != 10 || r.Checks[3].Exit != 10 || r.Checks[5].Exit != 0 ||

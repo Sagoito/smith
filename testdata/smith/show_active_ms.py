@@ -52,7 +52,16 @@ def check(binary, root):
     if failures:
         print("; ".join(failures))
         raise SystemExit(10)
-    print("4/4 saved-report cases passed. Unrelated run output preserved")
+    print(json.dumps(["smith_v1",
+        ["smith show <id> prints active elapsed time in whole milliseconds with an ms unit for completed and paused runs.",
+         "Completed and paused reports printed one duration in ms, including zero. The neighboring run command did not add a duration."],
+        ["Use the saved active duration, excluding human waits. Truncate fractional milliseconds.",
+         "Saved durations yielded 1234, 7350 and 0 ms independently of start time and model elapsed time. The fractional part was discarded."],
+        ["Preserve existing output fields, exit behavior and stored report bytes. Reports without a duration remain readable.",
+         "All four reports, including the legacy report, retained summary fields, exit 0, empty stderr and identical stored bytes."],
+        ["Showing a saved report does not invoke a model.",
+         "The Codex recording stub was never invoked during the four show calls."],
+    ]))
 
 
 if __name__ == "__main__":

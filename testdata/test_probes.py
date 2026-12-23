@@ -1,4 +1,5 @@
 """Offline controls for the two project-owned probes."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,14 @@ class ProbeTest(unittest.TestCase):
                                     env={"TMPDIR": tmp}, text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, expected, result)
             self.assertTrue(result.stdout.strip())
+            if expected == 0:
+                story = ("specs/007-feature-handoff/story.md" if name == "show_active_ms"
+                         else "docs/evaluations/m1/stories/doctor.md")
+                criteria = [line[2:] for line in Path(story).read_text().splitlines() if line.startswith("- ")]
+                version, *pairs = json.loads(result.stdout)
+                self.assertEqual(version, "smith_v1")
+                self.assertCountEqual([c for c, observation in pairs if observation.strip()], criteria)
+                self.assertLessEqual(len(result.stdout.encode()), 2048)
 
     def test_doctor(self):
         doctor = """#!/bin/sh
@@ -36,6 +45,7 @@ exit "$status"
     def test_show(self):
         show = f"#!{sys.executable}\n" + """
 import json, os, sys
+import json
 from pathlib import Path
 if sys.argv[1] == "run":
     print("missing git")

@@ -55,6 +55,11 @@ func main() {
 			panic("missing probe choices")
 		}
 		result["verification"] = map[string]string{"probe": "check.py", "probe-bad": "../other.py", "probe-green": "green.py", "probe-error": "error.py", "probe-silent": "silent.py"}[step]
+	case "mapped", "mapped-test":
+		write("main.go", "package main\nimport \"fmt\"\nfunc main(){fmt.Println(\"fixed\")}")
+		if step == "mapped-test" {
+			write("main_test.go", "package main")
+		}
 	case "probe-fix":
 		if !strings.Contains(string(b), "expected fixed output") {
 			panic("missing probe failure")
