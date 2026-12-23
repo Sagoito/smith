@@ -105,9 +105,10 @@ controls which tools are available. See the [probe contract](specs/008-behavior-
 before adding a check. Only enable reviewed scripts in trusted projects.
 
 Inspect the private report's Checks. Attempt zero describes the base.
-Subsequent checks identify the candidate by fingerprint. These extra
-observations can catch defects before review. Existing limits on criterion
-coverage and changes to tests still apply.
+Subsequent checks identify the candidate by fingerprint. A passing check can supply
+[structured observations](specs/009-criterion-evidence/contracts/observations.md)
+for exact, unique story criteria. Plain text provides diagnostics only.
+Uncovered criteria and changes to tests still require human review.
 
 ## Answer a question
 

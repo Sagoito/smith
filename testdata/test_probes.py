@@ -1,4 +1,5 @@
 """Offline controls for the two project-owned probes."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,14 @@ class ProbeTest(unittest.TestCase):
                                     env={"TMPDIR": tmp}, text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, expected, result)
             self.assertTrue(result.stdout.strip())
+            if expected == 0:
+                story = ("specs/007-feature-handoff/story.md" if name == "show_active_ms"
+                         else "docs/evaluations/m1/stories/doctor.md")
+                criteria = [line[2:] for line in Path(story).read_text().splitlines() if line.startswith("- ")]
+                version, *pairs = json.loads(result.stdout)
+                self.assertEqual(version, "smith_v1")
+                self.assertCountEqual([c for c, observation in pairs if observation.strip()], criteria)
+                self.assertLessEqual(len(result.stdout.encode()), 2048)
 
     def test_doctor(self):
         doctor = """#!/bin/sh
@@ -45,12 +54,24 @@ if sys.platform == "darwin":
     root /= "Library/Application Support"
 path = root / "smith/runs" / sys.argv[2] / "report.json"
 report = json.loads(path.read_text())
-print(report["ID"], report["Outcome"], report["Reason"], "Cost:", path)
+print(report["ID"], report["Outcome"] + ":", report["Reason"])
+print("Cost: unavailable")
+print("Report:", path)
+if "NextAction" in report:
+    print(report["NextAction"])
+if "Delivery" in report:
+    print("Candidate: /fixture/work")
+    print("Review: approve (checked)")
+    print("Delivery: demo (1/2 CI cycles)")
+    print("PR: https://github.com/Sagoito/smith/pull/7")
+    print("CI: abc run 42 attempt 1 success")
 if "ActiveElapsed" in report:
     print(report["ActiveElapsed"] // 1000000, "ms")
 """
         self.run_probe("show_active_ms", show, 0)
-        for wrong in (show.replace('print("missing git")', 'print("missing git 2 ms")'),
+        for wrong in (show.replace('print(report["NextAction"])', 'pass'),
+                      show.replace('Review: approve', 'Review: reject'),
+                      show.replace('print("missing git")', 'print("missing git 2 ms")'),
                       show.replace('if "ActiveElapsed" in report:', 'if report.get("ActiveElapsed"):'),
                       show.replace("1000000", "1000"), show + "path.write_text('mutated')\n"):
             self.run_probe("show_active_ms", wrong, 10)

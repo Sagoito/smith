@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,4 +88,45 @@ func (r *Report) probe(ctx context.Context, b baseline, scratch string, attempt 
 		}
 	}
 	return fmt.Errorf("probe %s could not establish behavior (exit %d), inspect %s", b.probe, c.Exit, c.ID)
+}
+
+// probeObservations accepts a complete record only for this base and attempt.
+// A legacy diagnostic or an ambiguous record has no authority over readiness.
+func (r *Report) probeObservations(attempt int, hash string) map[string]string {
+	var base, current *Check
+	id := fmt.Sprintf("%d-probe", attempt)
+	for i := range r.Checks {
+		c := &r.Checks[i]
+		switch c.ID {
+		case "0-probe":
+			if base != nil {
+				return nil
+			}
+			base = c
+		case id:
+			if current != nil {
+				return nil
+			}
+			current = c
+		}
+	}
+	if base == nil || base.Attempt != 0 || base.Fingerprint != r.BaseCommit ||
+		base.Exit != probeMismatch || strings.TrimSpace(base.Diagnostic) == "" ||
+		current == nil || current.Attempt != attempt || current.Exit != 0 || current.Fingerprint != hash {
+		return nil
+	}
+	var records []json.RawMessage
+	if json.Unmarshal([]byte(current.Diagnostic), &records) != nil || len(records) < 2 || string(records[0]) != `"smith_v1"` {
+		return nil
+	}
+	out := make(map[string]string)
+	for _, record := range records[1:] {
+		var pair []string
+		if json.Unmarshal(record, &pair) != nil || len(pair) != 2 ||
+			strings.TrimSpace(pair[0]) == "" || strings.TrimSpace(pair[1]) == "" || out[pair[0]] != "" {
+			return nil
+		}
+		out[pair[0]] = pair[1]
+	}
+	return out
 }

@@ -178,3 +178,12 @@ base check in the sandbox. The [protocol](../specs/008-behavior-probes/contracts
 separates setup errors from correctable mismatches. Passing remains
 supplemental to criterion evidence and independent review. The [live trials](../specs/008-behavior-probes/results.md)
 show why a complete mapping and protection of existing tests are still needed.
+
+### Criterion evidence
+
+[009](../specs/009-criterion-evidence/spec.md) lets a trusted base probe
+cover otherwise unsupported criteria. Smith checks the base mismatch and
+the passing attempt's fingerprint, then matches unique observations by exact
+criterion text. The private report retains the observation. The public
+summary identifies the check. Existing file and help checks take precedence.
+Test changes still require human review.

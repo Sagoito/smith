@@ -1,4 +1,5 @@
 """Check missing-tool guidance and installed paths on smith doctor."""
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -43,4 +44,11 @@ if __name__ == "__main__":
         if failure:
             print(failure)
             sys.exit(10)
-        print("All 16 doctor availability combinations passed")
+        print(json.dumps(["smith_v1",
+            ["Each missing tool is named and its output explains how to check PATH.",
+             "Each missing tool had one named line with PATH guidance across all 16 availability combinations."],
+            ["Doctor still checks the remaining tools and exits 1 if any are absent.",
+             "Each invocation reported all four tools. All 15 partial installations exited 1. The complete installation exited 0."],
+            ["Installed tools still show their resolved paths.",
+             "Every installed tool retained its exact controlled executable path."],
+        ]))

@@ -42,7 +42,7 @@ func bounded(s string) string {
 func (r *Report) review(reason string) {
 	r.Outcome = "needs_review"
 	r.Reason = reason
-	r.NextAction = "Review the retained patch and unverified criteria manually."
+	r.NextAction = "Inspect the reported blocker and the evidence in the saved report."
 }
 func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []assertion, n int) error {
 	r.LastStage = "verification"
@@ -111,6 +111,11 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	}
 	var flags []flagCheck
 	relevant := false
+	observations := r.probeObservations(n, hash)
+	counts := make(map[string]int)
+	for _, criterion := range s.Criteria {
+		counts[criterion]++
+	}
 	for i, a := range checks {
 		e := Evidence{Kind: a.kind, CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: s.Criteria[i], Expected: a.want, Outcome: "verified"}
 		switch a.kind {
@@ -185,8 +190,17 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 			}
 			continue
 		default:
-			e.Outcome = "needs_review"
-			e.Observed = "no trusted assertion"
+			if observed := observations[e.Criterion]; b.probe != "" && observed != "" && counts[e.Criterion] == 1 {
+				e.Kind = "probe"
+				e.Reference = probeDir + b.probe
+				e.CheckID = fmt.Sprintf("%d-probe", n)
+				e.Observed = observed
+				e.PublicSummary = fmt.Sprintf("Base-owned check %s failed on the base and passed on the candidate", b.probe)
+				relevant = true
+			} else {
+				e.Outcome = "needs_review"
+				e.Observed = "no trusted assertion"
+			}
 		}
 		r.Evidence = append(r.Evidence, e)
 	}
