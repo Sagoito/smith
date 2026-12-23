@@ -16,8 +16,8 @@ func TestStageInputs(t *testing.T) {
 		want, exclude []string
 	}{
 		{"assessment", Assess(input), []string{assessor}, []string{engineer, reviewer, behavior, review, correction}},
-		{"implementation", Implement(input, "", ""), []string{engineer, behavior}, []string{assessor, reviewer, review, correction}},
-		{"repair", Implement(input, "NOTE", diagnostic), []string{engineer, behavior, correction, "NOTE", diagnostic}, []string{reviewer, assessor, review}},
+		{"implementation", Implement(input, ""), []string{engineer, behavior}, []string{assessor, reviewer, review, correction}},
+		{"repair", Implement(input, diagnostic), []string{engineer, behavior, correction, diagnostic}, []string{reviewer, assessor, review}},
 		{"review", Review(input), []string{reviewer, behavior, review}, []string{engineer, assessor, correction}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -32,20 +32,5 @@ func TestStageInputs(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestAssessmentNote(t *testing.T) {
-	const story = "original request"
-	atLimit := strings.Repeat("é", 1024)
-	plain := Implement(story, "", "")
-	for _, note := range []string{" \n", atLimit + "x"} {
-		if Implement(story, note, "") != plain {
-			t.Error("unusable note changed prompt")
-		}
-	}
-	withNote := Implement(story, " "+atLimit+"\n", "")
-	if !strings.HasPrefix(withNote, plain) || !strings.HasSuffix(withNote, "\n"+atLimit) {
-		t.Error("expected complete trimmed note after unchanged story")
 	}
 }

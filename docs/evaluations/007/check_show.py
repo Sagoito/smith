@@ -34,9 +34,7 @@ def check(binary, root):
             valid = valid and re.search(rf"(?<![\d.]){duration // 1000000}\s*ms\b", result.stdout)
         if not valid:
             failures.append((outcome, duration))
-    if failures:
-        raise SystemExit(f"Failed cases {failures}")
-    print("All four saved-report cases passed")
+    print(f"{4-len(failures)}/4 saved-report cases passed")
     # Exercise the shared printer without authentication or a model.
     story = root / "story.md"
     story.write_text("Test.\n## Acceptance criteria\n- Show a duration.\n")
@@ -45,7 +43,9 @@ def check(binary, root):
     if failed.returncode != 1 or "git" not in failed.stdout or (root / "called").exists():
         raise SystemExit("Expected an offline missing-git preflight failure")
     if re.search(r"\d+\s*ms\b", failed.stdout):
-        raise SystemExit("Scope drift: run now prints elapsed time")
+        failures.append("Scope drift: run now prints elapsed time")
+    if failures:
+        raise SystemExit(f"Failed cases {failures}")
     print("Unrelated run output preserved")
 
 

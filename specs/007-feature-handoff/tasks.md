@@ -36,10 +36,18 @@ Goal and independent test. Validate summary privacy offline and compare matched 
 
 ## Phase 6 — Handoff
 
-- [ ] T012 Run make test and make verify and summarize remaining evidence gaps in specs/007-feature-handoff/results.md.
+- [x] T012 Run make test and make verify and summarize remaining evidence gaps in specs/007-feature-handoff/results.md.
 
 ## Dependencies and parallel work
 
 US1 is the smallest functional slice. T003 and T004 can run together before
 T005 and T006. US2 follows US1. T009 and T010 are independent of runner
 changes. T011 requires US1 and US2 and can use local summaries without T010.
+
+## Trial disposition
+
+T003–T008 describe the implementation and offline checks at `f97149f`.
+The [results](results.md) triggered the scope stop for both variants.
+Their runtime changes were withdrawn. T011 remains incomplete for the
+planned three pairs. Repeating the same setup requires new evidence
+justifying another experiment. T010 still needs ingestion credentials.

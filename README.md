@@ -197,7 +197,8 @@ See the [review regression](specs/003-verify-story/quickstart.md#reproduce-the-d
 
 ## Engineering evaluations
 
-See the [handoff experiment](specs/007-feature-handoff/spec.md) and
+The [handoff trials](specs/007-feature-handoff/results.md) found two changes
+to unrelated command output despite positive reviews. See the
 [optional run metrics](docs/run-metrics.md) for comparing feature trials.
 
 The [M1 live evaluation](docs/evaluations/m1/README.md) records six stories,

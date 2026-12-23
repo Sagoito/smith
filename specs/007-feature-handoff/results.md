@@ -30,3 +30,40 @@ Following the planned scope stop, end this series here. The extra command
 check was added after inspecting the diff and applied to both binaries.
 The next series tests the revised workflow including shared-caller guidance,
 so it cannot isolate the effect of the note alone.
+
+## Shared-caller follow-up
+
+Runner `518ca40` used the same target, story and assignments and added
+shared-caller guidance for implementation and review. Active time was
+147,578 ms, input 643,307 tokens (101,048 uncached), output 3,434 tokens.
+One call per role, no manual edits. Verification passed, the reviewer
+approved and the host stopped at the same unsupported AC1.
+
+This candidate showed positive durations but omitted an explicitly saved
+zero. A missing field and a recorded zero both decode to zero today.
+The story requires displaying a saved duration and only requires legacy
+reports to stay readable. The probe accepts a zero display for legacy data.
+The candidate again changed the shared printer. It passed 3/4 saved cases
+and failed the neighboring command check. Rebuilt and retested the final
+patch after review. Stop the new series before another paid pair.
+
+## Decision
+
+Retain the existing runner. The experiments remain reproducible at the
+commits above. Neither variant demonstrated an advantage sufficient for
+adoption. This small, stopped experiment cannot show that passing a note
+caused the scope drift or predict comparative cost. No three-pair estimate
+is available. The host prevented false readiness in all three trials.
+
+Prioritize independent executable observations of the requested behavior,
+including a preservation case. A passing model verdict missed the extra
+output twice. Before trusting a general solution, validate it on a second
+story with different fixtures. Do not waive the existing test-change rule.
+
+## Checks
+
+The handoff regression failed before implementation on the missing note.
+After implementation, make test and make verify passed for both variants.
+The offline tests checked forwarding after clarification and repair,
+omission of oversized notes and isolation of review inputs. They do not
+establish live model compliance. No report was sent to Grafana.
