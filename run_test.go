@@ -213,8 +213,8 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 					if r.Evidence[1].Observed != "PRIVATE fixed" || strings.Contains(r.Evidence[1].PublicSummary, "PRIVATE") {
 						t.Fatalf("incorrect evidence: %+v", r.Evidence[1])
 					}
-					if s.exit == 1 && !strings.Contains(r.Reason, "test change") {
-						t.Fatal(r.Reason)
+					if s.exit == 1 && (!strings.Contains(r.Reason, "test change") || strings.Contains(r.NextAction, "unverified criteria")) {
+						t.Fatalf("misleading test review handoff: %s %s", r.Reason, r.NextAction)
 					}
 				} else if r.Evidence[1].Outcome != "needs_review" {
 					t.Fatal(r.Evidence)

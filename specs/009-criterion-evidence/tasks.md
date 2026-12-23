@@ -9,6 +9,6 @@
 
 ## US2 — Preserve gaps
 - [x] T004 [US2] Exercise an added clause, reordering, invalid observations and changed tests in run_test.go and internal/run/probe_test.go.
-- [ ] T005 Record the evidence in results.md and run make test and make verify.
+- [x] T005 Record the evidence in results.md and run make test and make verify.
 
 T002 and T003 can proceed together. Complete both before T004 and T005.

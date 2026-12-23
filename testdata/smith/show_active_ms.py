@@ -23,6 +23,17 @@ def check(binary, root):
                               ("completed", 0), ("completed", None)):
         sample = dict(ID=run_id, Outcome=outcome, Reason="fixture", Start="2026-01-01T00:00:00Z",
                       Attempts=[{"Elapsed": 400000000}])
+        expected_lines = [f"{run_id} {outcome}: fixture", "Cost: unavailable", f"Report: {report}"]
+        if outcome == "needs_clarification":
+            sample["NextAction"] = "Choose units"
+            expected_lines.append("Choose units")
+        elif duration:
+            sample.update(Candidate="/fixture/work", Review=dict(Decision="approve", Reason="checked"),
+                          Delivery=dict(Branch="demo", Number=7, Cycles=[
+                              dict(Commit="abc", RunID=42, Attempt=1, Result="success")]))
+            expected_lines.extend(["Candidate: /fixture/work", "Review: approve (checked)",
+                                   "Delivery: demo (1/2 CI cycles)", "PR: https://github.com/Sagoito/smith/pull/7",
+                                   "CI: abc run 42 attempt 1 success"])
         if duration is not None:
             sample["ActiveElapsed"] = duration
         before = json.dumps(sample).encode()
@@ -31,7 +42,7 @@ def check(binary, root):
                                 text=True, capture_output=True, check=False)
         if result.returncode or result.stderr:
             failures.append(f"{outcome}: expected exit 0 and empty stderr")
-        if not all(x in result.stdout for x in (run_id, outcome, "fixture", "Cost:", str(report))):
+        if not set(expected_lines).issubset(result.stdout.splitlines()):
             failures.append(f"{outcome}: original fields missing")
         if report.read_bytes() != before or (root / "called").exists():
             failures.append(f"{outcome}: saved bytes changed or Codex invoked")

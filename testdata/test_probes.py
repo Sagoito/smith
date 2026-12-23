@@ -45,7 +45,6 @@ exit "$status"
     def test_show(self):
         show = f"#!{sys.executable}\n" + """
 import json, os, sys
-import json
 from pathlib import Path
 if sys.argv[1] == "run":
     print("missing git")
@@ -55,12 +54,24 @@ if sys.platform == "darwin":
     root /= "Library/Application Support"
 path = root / "smith/runs" / sys.argv[2] / "report.json"
 report = json.loads(path.read_text())
-print(report["ID"], report["Outcome"], report["Reason"], "Cost:", path)
+print(report["ID"], report["Outcome"] + ":", report["Reason"])
+print("Cost: unavailable")
+print("Report:", path)
+if "NextAction" in report:
+    print(report["NextAction"])
+if "Delivery" in report:
+    print("Candidate: /fixture/work")
+    print("Review: approve (checked)")
+    print("Delivery: demo (1/2 CI cycles)")
+    print("PR: https://github.com/Sagoito/smith/pull/7")
+    print("CI: abc run 42 attempt 1 success")
 if "ActiveElapsed" in report:
     print(report["ActiveElapsed"] // 1000000, "ms")
 """
         self.run_probe("show_active_ms", show, 0)
-        for wrong in (show.replace('print("missing git")', 'print("missing git 2 ms")'),
+        for wrong in (show.replace('print(report["NextAction"])', 'pass'),
+                      show.replace('Review: approve', 'Review: reject'),
+                      show.replace('print("missing git")', 'print("missing git 2 ms")'),
                       show.replace('if "ActiveElapsed" in report:', 'if report.get("ActiveElapsed"):'),
                       show.replace("1000000", "1000"), show + "path.write_text('mutated')\n"):
             self.run_probe("show_active_ms", wrong, 10)

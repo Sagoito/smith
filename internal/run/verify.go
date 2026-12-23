@@ -42,7 +42,7 @@ func bounded(s string) string {
 func (r *Report) review(reason string) {
 	r.Outcome = "needs_review"
 	r.Reason = reason
-	r.NextAction = "Review the retained patch and unverified criteria manually."
+	r.NextAction = "Inspect the reported blocker and the evidence in the saved report."
 }
 func (r *Report) verify(ctx context.Context, b baseline, s Story, checks []assertion, n int) error {
 	r.LastStage = "verification"
