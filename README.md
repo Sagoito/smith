@@ -110,8 +110,12 @@ Subsequent checks identify the candidate by fingerprint. A passing check can sup
 for exact, unique story criteria. Plain text provides diagnostics only.
 Uncovered criteria and changes to tests still require human review.
 When Smith recognizes [new Go tests](specs/010-test-additions/spec.md),
-the review reason names them. This describes the source change only.
-Check the test results separately.
+the review reason names them. When all criteria have evidence and the
+additions are in one package, Smith also [replays tests](specs/011-test-execution/spec.md)
+in disposable source directories. The private checks compare the original
+suite before and after production edits, then run the added tests against
+both versions. Inspect the base failure to distinguish a regression from
+a setup error. Inconclusive results stay in human review.
 
 ## Answer a question
 

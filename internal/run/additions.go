@@ -16,19 +16,23 @@ import (
 )
 
 // testBlocker describes source changes only. Every path still requires review.
-func testBlocker(ctx context.Context, base string, paths []string) string {
+func testBlocker(ctx context.Context, base string, paths []string) (string, []string) {
 	const reason = "test change requires human review: "
-	var additions []string
+	var additions, selected []string
 	for _, path := range paths {
 		names := inspectTest(ctx, base, path)
 		if len(names) == 0 {
-			return reason + path
+			return reason + path, nil
 		}
+		if filepath.Dir(path) != filepath.Dir(paths[0]) {
+			return reason + "multiple test packages", nil
+		}
+		selected = append(selected, names...)
 		for _, name := range names {
 			additions = append(additions, path+" "+name)
 		}
 	}
-	return reason + "added " + bounded(strings.Join(additions, ", "))
+	return reason + "added " + bounded(strings.Join(additions, ", ")), selected
 }
 
 func inspectTest(ctx context.Context, base, path string) []string {

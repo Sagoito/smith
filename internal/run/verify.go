@@ -227,7 +227,18 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 		}
 	}
 	if len(changedTests) > 0 {
-		r.review(testBlocker(ctx, r.BaseCommit, changedTests))
+		reason, names := testBlocker(ctx, r.BaseCommit, changedTests)
+		if len(names) > 0 {
+			detail, err := r.replayTests(ctx, b, n, hash, filepath.Dir(changedTests[0]), names)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				detail = "execution inconclusive: " + bounded(err.Error())
+			}
+			reason += ". " + detail
+		}
+		r.review(reason)
 		return nil
 	}
 	if !relevant {

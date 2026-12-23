@@ -15,12 +15,17 @@ import (
 
 // Exec gives the whole command tree the same cancellation boundary.
 func Exec(ctx context.Context, input string, name string, args ...string) ([]byte, error) {
-	return execute(ctx, strings.NewReader(input), nil, name, args...)
+	return execute(ctx, "", strings.NewReader(input), nil, name, args...)
 }
 
 // Sandbox runs a verification command under the workspace profile. Require a
 // startup marker so launcher failures never become implementation retries.
 func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) ([]byte, error) {
+	return SandboxIn(ctx, "", goRoot, scratch, name, args...)
+}
+
+// SandboxIn makes a disposable source directory the sandbox workspace.
+func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, error) {
 	const marker = "smith-check-started\n"
 	command := []string{"sandbox", "-P", ":workspace", "--", "/bin/sh", "-c", `printf 'smith-check-started\n'; exec "$@"`, "smith-check", name}
 	env := []string{
@@ -29,7 +34,7 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 		"PATH=" + filepath.Join(goRoot, "bin") + ":" + os.Getenv("PATH"),
 		"XDG_CACHE_HOME=" + scratch,
 	}
-	out, err := execute(ctx, nil, env, "codex", append(command, args...)...)
+	out, err := execute(ctx, dir, nil, env, "codex", append(command, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -45,11 +50,12 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 
 // IndexGit isolates publication from both worktree indexes.
 func IndexGit(ctx context.Context, index string, input io.Reader, args ...string) ([]byte, error) {
-	return execute(ctx, input, []string{"GIT_INDEX_FILE=" + index, "GIT_TERMINAL_PROMPT=0"}, "git", args...)
+	return execute(ctx, "", input, []string{"GIT_INDEX_FILE=" + index, "GIT_TERMINAL_PROMPT=0"}, "git", args...)
 }
 
-func execute(ctx context.Context, input io.Reader, env []string, name string, args ...string) ([]byte, error) {
+func execute(ctx context.Context, dir string, input io.Reader, env []string, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
 	cmd.Stdin = input
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

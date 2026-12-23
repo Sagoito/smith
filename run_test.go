@@ -96,6 +96,9 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 					t.Fatal(err)
 				}
 			}
+			if s.steps == "assess new-test approve" {
+				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
+			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
 				if err := os.MkdirAll(dir, 0700); err != nil {
@@ -243,8 +246,16 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 					t.Fatal(r.Reason)
 				}
 			}
-			if s.steps == "assess new-test approve" && (len(r.Checks) != 2 || r.Checks[0].Exit != 0 || r.Review == nil || !strings.Contains(r.Reason, "added main_test.go TestInstall")) {
-				t.Fatal("expected sandbox evidence and a human test review")
+			if s.steps == "assess new-test approve" {
+				if len(r.Checks) != 6 || r.Review == nil || !strings.Contains(r.Reason, "added main_test.go TestInstall") || !strings.Contains(r.Reason, "Original named outcomes unchanged (1)") {
+					t.Fatalf("unexpected test review %s, checks %+v", r.Reason, r.Checks)
+				}
+				for i, id := range []string{"1-original-base", "1-original-production", "1-added-base", "1-added-candidate"} {
+					c := r.Checks[i+2]
+					if c.ID != id || c.Fingerprint != r.Review.Fingerprint || (i == 2) != (c.Exit == 1) || i != 2 && c.Exit != 0 {
+						t.Fatal(c)
+					}
+				}
 			}
 			if s.steps == "assess mixed-tests approve" && (!strings.Contains(r.Reason, "other_test.go") || strings.Contains(r.Reason, "added")) {
 				t.Fatal(r.Reason)

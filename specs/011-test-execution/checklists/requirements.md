@@ -1,0 +1,1 @@
+- [x] Both pilot stories and negative controls have measurable outcomes.

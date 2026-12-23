@@ -199,3 +199,20 @@ functions. A mixed or uncertain edit keeps the ordinary test blocker.
 
 This description cannot establish that a test ran, caught a regression
 or preserved the existing suite. All test edits still require review.
+
+### Test execution
+
+[011](../specs/011-test-execution/spec.md) adds up to four sandboxed Go
+test commands to the test review path after the candidate passes its
+required checks. The host snapshots regular base blobs and changed bytes
+using the candidate fingerprint. Each command receives a fresh directory
+and scratch space. Smith checks source contents afterward. A different
+set of named tests, a new skip or an incomplete event stream makes the
+comparison inconclusive.
+
+The replay currently covers one package of additions in a root Go module.
+The original suite runs across that module. A 32 MiB combined snapshot
+limit bounds source bytes in memory. Larger trees, symlinks, submodules
+and projects that need ignored files or a live checkout can require
+manual verification. A recorded base failure is evidence for review.
+Only the existing criterion checks can establish story coverage.
