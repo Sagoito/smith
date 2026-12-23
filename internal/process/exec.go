@@ -63,11 +63,6 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 	for _, v := range os.Environ() {
 		key, _, _ := strings.Cut(v, "=")
 		switch key {
-		case "GH_CONFIG_DIR", "XDG_CONFIG_HOME":
-			// Only direct host gh calls use the operator's stored login.
-			if name == "gh" {
-				cmd.Env = append(cmd.Env, v)
-			}
 		case "HOME", "PATH", "USER", "TMPDIR", "LANG", "FAKE_LOG", "FAKE_STEPS", "GOCACHE", "GOPATH", "GOMODCACHE", "GOROOT", "XDG_CACHE_HOME":
 			cmd.Env = append(cmd.Env, v)
 		}
@@ -78,4 +73,9 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 		return out, ctx.Err()
 	}
 	return out, err
+}
+
+// WithEnv runs a host command with explicit environment additions.
+func WithEnv(ctx context.Context, input string, env []string, name string, args ...string) ([]byte, error) {
+	return execute(ctx, "", strings.NewReader(input), env, name, args...)
 }

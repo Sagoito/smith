@@ -212,7 +212,7 @@ decisions with the check IDs in the PR. See the [M4 rehearsal](specs/004-deliver
 | Judge the patch and explain the verdict | [Reviewer](agents/reviewer/instructions.md) |
 | Trace observable behavior during implementation and review | [Behavioral verification](skills/behavioral-verification/SKILL.md) |
 | Inspect the diff and evaluate evidence | [Code review](skills/code-review/SKILL.md) |
-| Enforce permissions, budgets and completion rules | [Go workflow](internal/run/) |
+| Enforce permissions, budgets and completion rules | [Go workflow](internal/orchestrator/) |
 
 [Common instructions](agents/common.md) apply to all three roles. Smith embeds
 the Markdown at build time. Rebuild the runner after an instruction change.

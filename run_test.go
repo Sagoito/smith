@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	workflow "smith/internal/run"
+	"smith/internal/session"
 )
 
 func command(t *testing.T, dir, name string, args ...string) string {
@@ -197,7 +197,7 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 			if err != nil {
 				t.Fatal(err)
 			}
-			var r workflow.Report
+			var r session.Report
 			if json.Unmarshal(data, &r) != nil || r.Outcome != s.outcome {
 				t.Fatalf("%s", data)
 			}

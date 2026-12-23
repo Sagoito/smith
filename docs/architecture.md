@@ -16,6 +16,27 @@ See the [product vision](vision.md) for longer-term goals and the [research note
 
 Go fits a CLI supervising external processes. Keep provider flags and event formats at the integration boundary. Call Codex directly for structured outcomes and usage. See the [M1 decision](../specs/001-run-story/research.md). Avoid a second workflow database or a second scheduler.
 
+## Package boundaries
+
+The [CLI](../cli.go) wires the drivers. Production dependencies are checked
+by [TestArchitecture](../architecture_test.go) during ordinary Go tests.
+
+| Package | Responsibility |
+| --- | --- |
+| [orchestrator](../internal/orchestrator/) | Decide which step runs next. Enforce time, correction and CI limits, evaluate evidence and authorize publication. |
+| [session](../internal/session/) | Save the private report atomically, retain attempts, checks and delivery cycles, and lock the run through resume. |
+| [runtime](../internal/runtime/) | Define the structured RunStep call. The [Codex adapter](../internal/codex/) owns model defaults, schemas and provider events. |
+| [sandbox](../internal/sandbox/) | Define Provision, Execute, Diff and Destroy. The [worktree driver](../internal/sandbox/worktree/) also supplies local repository operations and verification inputs. |
+
+Destroy restores the checkout and discards temporary trusted inputs. The
+candidate stays on disk. The verification database belongs to the worktree
+driver because it supplies govulncheck. Run history remains in report.json.
+
+The [host client](../internal/host/) handles authenticated pushes and gh
+requests. Only that client adds GitHub configuration paths to the filtered
+process environment. The orchestrator receives the Host interface and never
+imports the driver. Worktree operations cannot import the client.
+
 ## Target lifecycle across M1–M4
 
 1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Verify that Spec Kit's feature setup respects the chosen branch before enabling unattended execution.

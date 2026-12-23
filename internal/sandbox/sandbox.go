@@ -1,0 +1,49 @@
+// Package sandbox defines the workspace capabilities available to a workflow.
+package sandbox
+
+import "context"
+
+// Sandbox owns one candidate. Destroy releases transient resources and
+// restores the original checkout, retaining the candidate for human review.
+type Sandbox interface {
+	Provision(ctx context.Context, dir, base string) (string, error)
+	Execute(ctx context.Context, scratch, name string, args ...string) (Output, error)
+	Diff(context.Context) ([]string, string, error)
+	Destroy() error
+}
+
+// Output distinguishes command failures from launcher or cancellation errors.
+type Output struct {
+	Stdout, Stderr []byte
+	Exit           int
+}
+
+type Workspace interface {
+	Sandbox
+	Repository
+	Verification
+}
+
+type Repository interface {
+	Checkout(context.Context) (root, branch string, err error)
+	Resolve(ctx context.Context, revision string) (string, error)
+	ReadFile(path string) ([]byte, error)
+	Blob(ctx context.Context, object string) ([]byte, error)
+	Origin(ctx context.Context, push bool) (string, error)
+	Tree(ctx context.Context, dir, base, fingerprint string) (string, error)
+	Commit(ctx context.Context, tree, parent, id string) (string, error)
+}
+
+type Verification interface {
+	Intact() bool
+	Scratch() (string, error)
+	VerifyArgs(context.Context) ([]string, error)
+	Probes(ctx context.Context, base string) ([]string, error)
+	WriteProbe(name string, source []byte) (string, error)
+	TestSources(ctx context.Context, base, path string) (before, after []byte, err error)
+	Capture(ctx context.Context, base, hash string) (Replay, error)
+}
+
+type Replay interface {
+	Execute(ctx context.Context, production, added bool, args []string) (Output, error)
+}
