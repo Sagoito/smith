@@ -90,9 +90,12 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
-	case "new-test":
+	case "new-test", "mixed-tests":
 		write("README.md", "Install Go first")
-		write("main_test.go", "package main")
+		write("main_test.go", "package main\nimport \"testing\"\nfunc TestInstall(t *testing.T) { t.Log(1) }\n")
+		if step == "mixed-tests" {
+			write("other_test.go", "package main\nfunc init() {}\n")
+		}
 	case "late-question":
 		write("README.md", "partial")
 		result["decision"] = "clarify"

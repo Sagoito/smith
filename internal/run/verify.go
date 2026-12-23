@@ -67,7 +67,7 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	if head != r.BaseCommit {
 		return fmt.Errorf("HEAD changed during run")
 	}
-	var changedTest string
+	var changedTests []string
 	for _, p := range paths {
 		if policyFile(p) {
 			for i, c := range s.Criteria {
@@ -77,7 +77,7 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 			return nil
 		}
 		if protected(p) {
-			changedTest = p
+			changedTests = append(changedTests, p)
 		}
 	}
 	if !b.intact() {
@@ -226,8 +226,8 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 			return checkFailure(e.Criterion, e.Observed)
 		}
 	}
-	if changedTest != "" {
-		r.review("test change requires human review: " + changedTest)
+	if len(changedTests) > 0 {
+		r.review(testBlocker(ctx, r.BaseCommit, changedTests))
 		return nil
 	}
 	if !relevant {
