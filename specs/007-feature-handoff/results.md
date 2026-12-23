@@ -4,7 +4,7 @@ Target `a66a38d`, fresh macOS arm64 clones with the 006 feature pointer,
 matching tools, no remote, Go 1.27.5, Codex CLI 0.180.0-alpha.5. Luna assessed
 and Sol implemented and reviewed. The [story](story.md) was external to the
 clones. No implementation assistance or delivery. Test the inspected binary
-with `python3 docs/evaluations/007/check_show.py /absolute/path/to/smith`.
+with `python3 testdata/smith/show_active_ms.py /absolute/path/to/smith`.
 The base and a disposable control changing only the stored duration to
 milliseconds both failed the three cases with known durations.
 

@@ -15,14 +15,14 @@ tools-security:
 tools-quality:
 	GOBIN="$(BIN)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-test: release-test metrics-test
+test: release-test metrics-test probe-test
 	go test ./...
 
 ACCEPTANCE := ^(TestRun|TestResume|TestDelivery)$$
 
 verify: quality tests security build-linux build-macos acceptance
 
-quality: release-test metrics-test
+quality: release-test metrics-test probe-test
 	@files=$$(gofmt -l .) && { test -z "$$files" || { echo "Run gofmt on $$files"; exit 1; }; }
 	go build ./...
 	go vet ./...
@@ -61,3 +61,7 @@ snapshot:
 .PHONY: metrics-test
 metrics-test:
 	PYTHONPATH=scripts python3 -B testdata/test_run_metrics.py
+
+.PHONY: probe-test
+probe-test:
+	python3 -B testdata/test_probes.py

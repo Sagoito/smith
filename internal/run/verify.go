@@ -22,7 +22,11 @@ func (r *Report) check(ctx context.Context, goRoot, scratch string, n int, hash,
 			return c, err
 		}
 		c.Exit = exit.ExitCode()
-		out = append(out, exit.Stderr...)
+		// Exit 10 reserves stdout for the probe's failure observation.
+		// Launcher warnings on stderr are neither evidence nor repair advice.
+		if label != "probe" || c.Exit != probeMismatch {
+			out = append(out, exit.Stderr...)
+		}
 	}
 	c.Diagnostic = bounded(string(out))
 	r.Checks = append(r.Checks, c)
@@ -85,6 +89,9 @@ func (r *Report) checkCandidate(ctx context.Context, b baseline, s Story, checks
 	}
 	scratch, err := os.MkdirTemp(b.dir, "scratch-")
 	if err != nil {
+		return err
+	}
+	if err := r.probe(ctx, b, scratch, n, hash); err != nil {
 		return err
 	}
 	args, err := b.verifyArgs(ctx)

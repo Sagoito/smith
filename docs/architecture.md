@@ -168,3 +168,13 @@ comment ID, stop before requesting review. GitHub readiness and the preceding
 reads are separate operations. Smith checks the returned head and base and
 reports an uncertain outcome if they differ. Reviewers must check the final
 revision. No merge or automatic recovery from an interrupted write is provided.
+
+### Supplemental behavior checks
+
+[008](../specs/008-behavior-probes/spec.md) adds an optional project-owned
+check selected during assessment. Smith reads regular probe files from the
+base Git tree, builds the CLI before and after the edit, and runs the same
+base check in the sandbox. The [protocol](../specs/008-behavior-probes/contracts/probe.md)
+separates setup errors from correctable mismatches. Passing remains
+supplemental to criterion evidence and independent review. The [live trials](../specs/008-behavior-probes/results.md)
+show why a complete mapping and protection of existing tests are still needed.

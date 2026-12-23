@@ -10,7 +10,7 @@ import (
 	"smith/agents"
 )
 
-func (r *Report) implement(ctx context.Context, s Story, raw, model string) error {
+func (r *Report) implement(ctx context.Context, s Story, raw, probe string) error {
 	dir, err := os.MkdirTemp(r.dir, "trusted-")
 	if err != nil {
 		return err
@@ -32,6 +32,20 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 	if err := r.clean(ctx); err != nil {
 		return err
 	}
+	if probe != "" {
+		b.probe = probe
+		scratch, err := os.MkdirTemp(b.dir, "base-")
+		if err != nil {
+			return err
+		}
+		r.LastStage = "verification"
+		if err := r.probe(ctx, b, scratch, 0, r.BaseCommit); err != nil {
+			return err
+		}
+		if err := r.clean(ctx); err != nil {
+			return err
+		}
+	}
 	checks := make([]assertion, len(s.Criteria))
 	for i, c := range s.Criteria {
 		a := bind(c)
@@ -50,7 +64,7 @@ func (r *Report) implement(ctx context.Context, s Story, raw, model string) erro
 		r.Outcome, r.Reason = "running", ""
 		r.Review = nil
 		r.Evidence = nil
-		res, err := r.call(ctx, "implementation", model, "workspace-write", agents.Implement(raw, diagnostic))
+		res, err := r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, diagnostic))
 		if err != nil {
 			return err
 		}

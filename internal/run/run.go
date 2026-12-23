@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"smith/agents"
@@ -167,8 +168,12 @@ func (r *Report) preflight(ctx context.Context, resuming bool) error {
 }
 
 func (r *Report) perform(ctx context.Context, s Story) error {
+	probes, err := probeNames(ctx, r.BaseCommit)
+	if err != nil {
+		return err
+	}
 	raw := r.resolvedStory()
-	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw))
+	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, probes...))
 	if err != nil {
 		return err
 	}
@@ -188,7 +193,10 @@ func (r *Report) perform(ctx context.Context, s Story) error {
 		r.NextAction = next
 		return nil
 	}
-	return r.implement(ctx, s, raw, r.Models.Implement)
+	if res.Verification != "" && !slices.Contains(probes, res.Verification) {
+		return fmt.Errorf("assessment selected an unavailable behavior check")
+	}
+	return r.implement(ctx, s, raw, res.Verification)
 }
 func (r *Report) clean(ctx context.Context) error {
 	head, err := git(ctx, "rev-parse", "HEAD")

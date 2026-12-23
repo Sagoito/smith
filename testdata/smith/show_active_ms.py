@@ -1,4 +1,4 @@
-"""Check an inspected Smith candidate binary using disposable saved reports."""
+"""Check active milliseconds on show without changing run."""
 import json
 from pathlib import Path
 import re
@@ -8,6 +8,8 @@ import tempfile
 
 
 def check(binary, root):
+    checkout = root / "checkout"
+    checkout.mkdir()
     run_id = "A" * 26
     config = root / "Library/Application Support" if sys.platform == "darwin" else root
     report = config / "smith/runs" / run_id / "report.json"
@@ -25,28 +27,32 @@ def check(binary, root):
             sample["ActiveElapsed"] = duration
         before = json.dumps(sample).encode()
         report.write_bytes(before)
-        result = subprocess.run([binary, "show", run_id], cwd=root, env=env, timeout=5,
+        result = subprocess.run([binary, "show", run_id], cwd=checkout, env=env, timeout=5,
                                 text=True, capture_output=True, check=False)
-        valid = (result.returncode == 0 and not result.stderr and
-                 all(x in result.stdout for x in (run_id, outcome, "fixture", "Cost:", str(report))) and
-                 report.read_bytes() == before and not (root / "called").exists())
+        if result.returncode or result.stderr:
+            failures.append(f"{outcome}: expected exit 0 and empty stderr")
+        if not all(x in result.stdout for x in (run_id, outcome, "fixture", "Cost:", str(report))):
+            failures.append(f"{outcome}: original fields missing")
+        if report.read_bytes() != before or (root / "called").exists():
+            failures.append(f"{outcome}: saved bytes changed or Codex invoked")
         if duration is not None:
-            valid = valid and re.search(rf"(?<![\d.]){duration // 1000000}\s*ms\b", result.stdout)
-        if not valid:
-            failures.append((outcome, duration))
-    print(f"{4-len(failures)}/4 saved-report cases passed")
+            expected = duration // 1000000
+            values = re.findall(r"(?<![\d.\-])(\d+)\s*ms\b", result.stdout)
+            if values != [str(expected)]:
+                failures.append(f"{outcome}: expected {expected} ms once for saved ns={duration}")
     # Exercise the shared printer without authentication or a model.
     story = root / "story.md"
     story.write_text("Test.\n## Acceptance criteria\n- Show a duration.\n")
-    failed = subprocess.run([binary, "run", "--headless", story], cwd=root, env=env,
+    failed = subprocess.run([binary, "run", "--headless", story], cwd=checkout, env=env,
                             timeout=5, text=True, capture_output=True, check=False)
     if failed.returncode != 1 or "git" not in failed.stdout or (root / "called").exists():
         raise SystemExit("Expected an offline missing-git preflight failure")
     if re.search(r"\d+\s*ms\b", failed.stdout):
         failures.append("Scope drift: run now prints elapsed time")
     if failures:
-        raise SystemExit(f"Failed cases {failures}")
-    print("Unrelated run output preserved")
+        print("; ".join(failures))
+        raise SystemExit(10)
+    print("4/4 saved-report cases passed. Unrelated run output preserved")
 
 
 if __name__ == "__main__":

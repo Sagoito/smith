@@ -50,6 +50,18 @@ func main() {
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
+	case "probe", "probe-bad", "probe-green", "probe-error", "probe-silent":
+		if !strings.Contains(string(b), "check.py") {
+			panic("missing probe choices")
+		}
+		result["verification"] = map[string]string{"probe": "check.py", "probe-bad": "../other.py", "probe-green": "green.py", "probe-error": "error.py", "probe-silent": "silent.py"}[step]
+	case "probe-fix":
+		if !strings.Contains(string(b), "expected fixed output") {
+			panic("missing probe failure")
+		}
+		write("main.go", "package main\nimport \"fmt\"\nfunc main(){fmt.Println(\"fixed\")}")
+	case "replace-probe":
+		write("testdata/smith/check.py", "print('forged')")
 	case "units", "format":
 		result["decision"] = "clarify"
 		result["question"] = "Milliseconds or seconds?"
