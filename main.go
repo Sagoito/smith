@@ -10,6 +10,11 @@ import (
 	"os/signal"
 )
 
+var (
+	version = "dev"
+	commit  = "unknown"
+)
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, exec.LookPath))
 }
@@ -19,6 +24,12 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer cancel()
 		return dispatch(ctx, args, os.Stdin, out, os.Stderr)
+	}
+	if len(args) == 1 && args[0] == "version" {
+		if _, err := fmt.Fprintf(out, "smith %s (%s)\n", version, commit); err != nil {
+			return 1
+		}
+		return 0
 	}
 	if len(args) == 1 && args[0] == "doctor" {
 		status := 0
@@ -34,7 +45,7 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 		}
 		return status
 	}
-	if _, err := fmt.Fprintln(out, "Usage: smith doctor | smith run <story.md> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
+	if _, err := fmt.Fprintln(out, "Usage: smith version | smith doctor | smith run <story.md> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
 		return 1
 	}
 	if len(args) == 0 || (len(args) == 1 && (args[0] == "--help" || args[0] == "-h")) {

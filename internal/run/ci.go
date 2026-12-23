@@ -57,12 +57,22 @@ func (d *Delivery) status(ctx context.Context, c *Cycle) (string, error) {
 		if err := api(ctx, "GET", path, nil, &result); err != nil {
 			return "", err
 		}
-		for _, job := range result.Jobs {
-			if job.Name == "verify" && job.Conclusion == "success" {
-				return "success", nil
+		required := []string{"quality", "tests", "security", "build-linux", "build-macos", "acceptance", "verify"}
+		for _, name := range required {
+			count := 0
+			for _, job := range result.Jobs {
+				if job.Name == name {
+					if job.Conclusion != "success" {
+						return "", fmt.Errorf("unsuccessful %s job", name)
+					}
+					count++
+				}
+			}
+			if count != 1 {
+				return "", fmt.Errorf("expected one successful %s job", name)
 			}
 		}
-		return "", fmt.Errorf("missing successful verify job")
+		return "success", nil
 	default:
 		return "", fmt.Errorf("required Verify workflow did not pass, inspect the workflow")
 	}

@@ -55,6 +55,7 @@ exec "` + realGit + `" "$@"`
 		{"stale", "assess docs approve", "failed", 1},
 		{"wrong", "assess docs approve", "failed", 1},
 		{"external", "assess docs approve", "failed", 1},
+		{"partial", "assess docs approve", "failed", 1},
 		{"skipped", "assess docs approve", "failed", 1},
 		{"unknown", "assess docs approve", "failed", 1},
 		{"rerun", "assess docs approve", "completed", 2},

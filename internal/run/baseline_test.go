@@ -83,3 +83,40 @@ exec "$@"
 		t.Fatalf("expected stale patch rejection, got %v", err)
 	}
 }
+
+func TestReleasePolicy(t *testing.T) {
+	for _, path := range []string{"CHANGELOG.md", "version.txt", ".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json", "scripts/check-release-assets.sh"} {
+		if !policyFile(path) {
+			t.Errorf("%s must require review", path)
+		}
+	}
+	if policyFile("docs/release.md") {
+		t.Error("release guide should remain editable")
+	}
+}
+
+func TestVerifySnapshot(t *testing.T) {
+	makefile, err := os.ReadFile("../../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("Makefile", makefile, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := snapshot(t.Context(), t.TempDir()); err == nil {
+		t.Fatal("snapshot accepted missing check tools")
+	}
+	if err := os.MkdirAll(".smith/bin", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"golangci-lint", "govulncheck", "gitleaks"} {
+		if err := os.WriteFile(".smith/bin/"+name, []byte(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := snapshot(t.Context(), t.TempDir())
+	if err != nil || !b.intact() {
+		t.Fatalf("snapshot failed integrity check, err = %v", err)
+	}
+}

@@ -24,6 +24,8 @@ func protected(path string) bool {
 func policyFile(path string) bool {
 	name := filepath.Base(path)
 	switch name {
+	case "CHANGELOG.md", "version.txt", ".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json":
+		return true
 	case "Makefile", "GNUmakefile", "makefile", "go.mod", "go.sum", "go.work", ".gitignore", "AGENTS.md":
 		return true
 	}

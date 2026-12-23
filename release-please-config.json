@@ -1,0 +1,11 @@
+{
+  "bootstrap-sha": "cd1d78987cb333b0204fa07ae38dc40a04c59afb",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "initial-version": "0.1.0",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true
+    }
+  }
+}

@@ -3,7 +3,7 @@
 Smith is a Go CLI for delegating one engineering story at a time. The target is a
 draft pull request with evidence for each acceptance criterion and a human merge decision.
 
-**M4** implements one story in a separate Git worktree. Smith runs checks
+Smith implements one story in a separate Git worktree. Smith runs checks
 in the Codex sandbox and asks a fresh read-only session to review the result.
 By default the patch stays local. With `--deliver`, Smith can publish a draft
 and request human review after CI passes. A human owns the merge.
@@ -12,9 +12,20 @@ and request human review after CI passes. A human owns the merge.
 
 From the repository root, run `make doctor`. It checks whether Go, Git, Codex and
 Spec Kit are on PATH. It does not authenticate, start a model or change a repository.
-Use `make test` for the fast unit suite.
+Use `make test` for the offline suite.
 
-For a new machine, install Git, Make, the Go version in [go.mod](go.mod), Codex CLI
+Use `smith version` to identify a running binary when reporting a problem.
+A plain local build prints `smith dev (unknown)`. To embed release and commit
+identifiers, build with linker flags, for example:
+
+```sh
+go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
+./smith version
+```
+
+This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
+
+For a new machine, install Git, Make, Python 3, the Go version in [go.mod](go.mod), Codex CLI
 and uv. The Spec Kit project files are already checked in. Install the matching CLI
 and pinned verification tools once.
 
@@ -206,3 +217,12 @@ stories with independent checks and identifies where Smith still needs help.
 Use Smith for its own development as each capability becomes reliable.
 Read the [architecture](docs/architecture.md) and [constitution](.specify/memory/constitution.md)
 before proposing changes.
+
+## Reproducing Verify
+
+After `make tools`, run `make quality`, `make tests`, `make security`,
+`make build-linux`, `make build-macos` or `make acceptance` separately.
+`make verify` runs all six. Tests and acceptance partition the race suite.
+Both build jobs cross-compile from Ubuntu. The Linux job also runs the
+[distribution rehearsal](docs/release.md) with pinned GoReleaser via `make snapshot`.
+Smith requires six successes and the aggregate `verify` in the same attempt.

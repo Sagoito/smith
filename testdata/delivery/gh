@@ -57,7 +57,8 @@ JSON
     ;;
   'GET '*'/jobs')
     if [ "$mode" = skipped ]; then echo '{"jobs":[]}'
-    else echo '{"jobs":[{"name":"verify","conclusion":"success"}]}'; fi ;;
+    elif [ "$mode" = partial ]; then echo '{"jobs":[{"name":"verify","conclusion":"success"}]}'
+    else echo '{"jobs":[{"name":"quality","conclusion":"success"},{"name":"tests","conclusion":"success"},{"name":"security","conclusion":"success"},{"name":"build-linux","conclusion":"success"},{"name":"build-macos","conclusion":"success"},{"name":"acceptance","conclusion":"success"},{"name":"verify","conclusion":"success"}]}'; fi ;;
   'POST repos/Sagoito/smith/actions/runs/8/rerun') touch "$HOME/retried" ;;
   'PATCH repos/Sagoito/smith/pulls/7') cat > "$HOME/body" ;;
   'POST repos/Sagoito/smith/issues/7/comments')
