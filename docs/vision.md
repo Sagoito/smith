@@ -122,3 +122,17 @@ A green build or a large number of PRs alone cannot establish value.
 The immediate focus is a bounded feature with explicit acceptance criteria
 and regression coverage. Bug fixes can follow. Informal intake and remote execution can wait.
 Routine dependency updates can stay with existing automation.
+
+## Deferred decision — draft PRs for test additions
+
+Keep test edits local for human review, including runs with `--deliver`.
+Revisit whether Smith may open a draft and run CI when the sole blocker
+is a purely additive test change, every criterion has independent evidence,
+the original suite is preserved, the added tests fail on base and pass
+on the candidate, and independent review approves. The proposed draft
+would stay a draft until a human evaluates the tests.
+
+Use the [live Doctor result and unrelated setup control](../specs/012-replay-diagnostics/results.md)
+when revisiting this decision. Both produced the same test outcomes.
+A reviewer needs to check why the base failed. The proposal is deferred
+and grants no new publication authority.

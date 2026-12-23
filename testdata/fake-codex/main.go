@@ -90,6 +90,15 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
+	case "setup-test":
+		write("README.md", "Install Go first")
+		write("fixture", "ready")
+		write("main_test.go", `package main
+import ("testing"; "os")
+func TestInstall(t *testing.T) {
+ if _, err := os.Stat("fixture"); err != nil { t.Fatal("missing setup fixture") }
+}
+`)
 	case "new-test", "mixed-tests":
 		write("README.md", "Install Go first")
 		write("main_test.go", `package main

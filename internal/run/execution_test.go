@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,18 @@ func TestSourceViews(t *testing.T) {
 	write("main.go", "drift")
 	if _, err := captureViews(t.Context(), "HEAD", hash); err == nil {
 		t.Fatal("accepted stale candidate")
+	}
+}
+
+func TestFailureOutput(t *testing.T) {
+	events := testEvents{{"demo", "TestMissing"}: "fail", {"demo", "TestOther"}: "pass"}
+	out := []byte(`{"Action":"output","Package":"demo","Test":"TestMissing","Output":"  demo_test.go:2: missing tool\n"}
+{"Action":"output","Package":"demo","Test":"TestMissing","OutputType":"frame","Output":"FAIL"}
+{"Action":"output","Package":"demo","Test":"TestOther","Output":"` + strings.Repeat("x", 4096) + `"}`)
+	if got := failureOutput(out, events, "warning"); got != "demo/TestMissing: demo_test.go:2: missing tool" {
+		t.Fatal(got)
+	}
+	if got := failureOutput(nil, events, "warning"); got != "warning" {
+		t.Fatal(got)
 	}
 }

@@ -1,7 +1,9 @@
 package run
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"smith/internal/process"
 )
@@ -43,7 +46,9 @@ func (r *Report) replayTests(ctx context.Context, b baseline, n int, hash, pkg s
 		}
 		view := views.selectFiles(run.production, run.added)
 		check := Check{ID: fmt.Sprintf("%d-%s", n, run.label), Attempt: n, Fingerprint: hash, Command: "go " + strings.Join(args, " "), Exit: -1}
+		start := time.Now()
 		events, err := view.execute(ctx, b, args, &check)
+		check.Elapsed = time.Since(start)
 		if err == nil {
 			if run.added {
 				err = events.added(names, !run.production, check.Exit)
@@ -62,7 +67,7 @@ func (r *Report) replayTests(ctx context.Context, b baseline, n int, hash, pkg s
 				}
 			}
 			slices.Sort(details)
-			check.Diagnostic = bounded(check.Diagnostic + "\n" + strings.Join(details, ", "))
+			check.Diagnostic = bounded(strings.Join(details, ", ") + "\n" + check.Diagnostic)
 		}
 		r.Checks = append(r.Checks, check)
 		if err != nil {
@@ -109,8 +114,29 @@ func (v sourceView) execute(ctx context.Context, b baseline, args []string, c *C
 	if err != nil {
 		return nil, err
 	}
-	if c.Exit == 0 {
+	if c.Exit != 0 {
+		c.Diagnostic = failureOutput(out, events, c.Diagnostic)
+	} else {
 		c.Diagnostic = fmt.Sprintf("%d named outcomes", events.count())
 	}
 	return events, nil
+}
+
+// failureOutput prioritizes named failure messages over test runner framing
+// and launcher warnings. It never interprets the cause of the failure.
+func failureOutput(out []byte, events testEvents, fallback string) string {
+	var messages strings.Builder
+	for line := range bytes.Lines(out) {
+		var e struct{ Package, Test, Action, Output, OutputType string }
+		if json.Unmarshal(line, &e) != nil || e.Action != "output" || e.Test == "" || e.OutputType == "frame" || events[testKey{e.Package, e.Test}] != "fail" {
+			continue
+		}
+		if msg := strings.TrimSpace(e.Output); msg != "" {
+			fmt.Fprintf(&messages, "%s/%s: %s\n", e.Package, e.Test, msg)
+		}
+	}
+	if messages.Len() == 0 {
+		return fallback
+	}
+	return bounded(strings.TrimSpace(messages.String()))
 }

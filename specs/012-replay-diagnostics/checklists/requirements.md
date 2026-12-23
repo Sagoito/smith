@@ -1,0 +1,1 @@
+- [x] Human interpretation and measurable controls defined.

@@ -27,6 +27,11 @@ def summary(report, variant):
         raise ValueError("expected a terminal outcome")
     result = dict(variant=variant, outcome=outcome,
                   active_ms=number(report["ActiveElapsed"]) // 1_000_000)
+    replay = [check.get("Elapsed") for check in report.get("Checks") or []
+              if re.fullmatch(r"[1-9][0-9]*-(original-(base|production)|added-(base|candidate))", check["ID"])]
+    if replay and None not in replay:
+        result["replay_checks"] = len(replay)
+        result["replay_ms"] = sum(map(number, replay)) // 1_000_000
     attempts = report.get("Attempts") or []
     if any(a["Stage"] not in STAGES for a in attempts):
         raise ValueError("unknown stage")

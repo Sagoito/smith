@@ -16,6 +16,14 @@ Stage times cover model calls. The active duration also includes checks
 and other work. Cached input is a subset of input. Missing totals are
 omitted. A completed outcome alone cannot establish correctness.
 
+When every recorded replay check has timing data, the preview adds
+`replay_checks` and `replay_ms`. The latter sums elapsed nanoseconds
+before truncating to milliseconds. Each check includes creating and
+checking its temporary directory, running Go tests and cleanup. The
+initial Git snapshot and required make verify run are outside this sum.
+A partial replay contributes only the checks recorded. Older reports
+omit both fields. No test names, paths or failure messages are exported.
+
 ## Optional Grafana Cloud Logs delivery
 
 In the Grafana Cloud portal open the stack's Logs connection details.
