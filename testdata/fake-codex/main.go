@@ -92,7 +92,13 @@ func main() {
 		}
 	case "new-test", "mixed-tests":
 		write("README.md", "Install Go first")
-		write("main_test.go", "package main\nimport \"testing\"\nfunc TestInstall(t *testing.T) { t.Log(1) }\n")
+		write("main_test.go", `package main
+import ("testing"; "os")
+func TestInstall(t *testing.T) {
+ b, err := os.ReadFile("README.md")
+ if err != nil || string(b) != "Install Go first" { t.Error("missing installation guidance") }
+}
+`)
 		if step == "mixed-tests" {
 			write("other_test.go", "package main\nfunc init() {}\n")
 		}
