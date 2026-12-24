@@ -30,7 +30,7 @@ func digest(path string) ([32]byte, error) {
 	return sum, err
 }
 
-func snapshot(ctx context.Context, dir string) (baseline, error) {
+func snapshot(ctx context.Context, dir, base string) (baseline, error) {
 	b := baseline{dir: dir, hashes: make(map[string][32]byte)}
 	root, err := process.Exec(ctx, "", "go", "env", "GOROOT")
 	if err != nil {
@@ -50,7 +50,12 @@ func snapshot(ctx context.Context, dir string) (baseline, error) {
 		if err != nil || !st.Mode().IsRegular() {
 			return b, fmt.Errorf("missing or invalid %s", name)
 		}
-		data, err := os.ReadFile(name)
+		var data []byte
+		if name == "Makefile" && base != "" {
+			data, err = process.Exec(ctx, "", "git", "cat-file", "blob", base+":Makefile")
+		} else {
+			data, err = os.ReadFile(name)
+		}
 		if err != nil {
 			return b, err
 		}

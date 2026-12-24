@@ -1,0 +1,4 @@
+- [X] T1 Test and enforce protected paths before review and delivery.
+- [X] T2 Test and implement event storage, cancellation and checkpoint recovery.
+- [X] T3 Test and implement issue hydration, worker HTTP lifecycle and draft delivery.
+- [X] T4 Document limits and run test and verify.

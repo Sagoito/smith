@@ -37,7 +37,7 @@ type Repository interface {
 type Verification interface {
 	Intact() bool
 	Scratch() (string, error)
-	VerifyArgs(context.Context) ([]string, error)
+	VerifyArgs(ctx context.Context, fingerprint string) ([]string, error)
 	Probes(ctx context.Context, base string) ([]string, error)
 	WriteProbe(name string, source []byte) (string, error)
 	TestSources(ctx context.Context, base, path string) (before, after []byte, err error)

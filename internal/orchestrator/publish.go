@@ -32,7 +32,10 @@ func (r *run) commit(ctx context.Context, parent string) (string, error) {
 	if err != nil || old == tree {
 		return "", fmt.Errorf("no new verified tree to publish")
 	}
-	return r.Sandbox.Commit(ctx, tree, parent, r.ID)
+	if err := r.Record("intent", "commit "+tree); err != nil {
+		return "", err
+	}
+	return r.Sandbox.Commit(ctx, tree, parent, r.ID+r.assumptions())
 }
 
 // push uses a compare-and-swap lease. A repair must also fast-forward.
@@ -45,9 +48,24 @@ func (r *run) push(ctx context.Context, branch, sha, previous string) error {
 		return fmt.Errorf("unexpected publication parent")
 	}
 	ref := "refs/heads/" + branch
+	if err := r.Record("intent", "push "+ref+" "+sha); err != nil {
+		return err
+	}
 	err := r.Host.Push(ctx, path.Join(r.Dir(), "push-index"), ref, sha, previous)
 	if err != nil {
 		return fmt.Errorf("push failed, check Git authentication and branch ownership: %w", err)
 	}
 	return nil
+}
+
+func (r *run) assumptions() string {
+	if !r.Unattended {
+		return ""
+	}
+	for line := range strings.Lines(r.Summary) {
+		if strings.HasPrefix(line, "Assumptions: ") {
+			return "\n\n" + strings.TrimSpace(line)
+		}
+	}
+	return ""
 }

@@ -87,3 +87,16 @@ func TestReleasePolicy(t *testing.T) {
 		t.Error("release guide should remain editable")
 	}
 }
+
+func TestJudgeRequiresHumanReview(t *testing.T) {
+	for _, file := range []string{"architecture_test.go", "agents/reviewer/instructions.md", "skills/code-review/SKILL.md", "testdata/smith/a.py", ".github/workflows/verify.yml"} {
+		r := &run{Report: &session.Report{Unattended: true, ChangedPaths: []string{file}, Outcome: "completed", Review: &session.Review{Decision: "approve"}}}
+		if err := r.independentReview(t.Context(), 1, "abc"); err != nil || r.Outcome != "needs_review" || r.Review.Decision != "REQUIRES_HUMAN_REVIEW" {
+			t.Fatal(file, r.Report, err)
+		}
+		r.Outcome = "completed"
+		if _, err := r.deliver(t.Context(), false); err != nil || r.Outcome != "needs_review" {
+			t.Fatal(file, err)
+		}
+	}
+}

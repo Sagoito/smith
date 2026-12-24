@@ -12,8 +12,16 @@ import (
 
 func (r *run) check(ctx context.Context, scratch string, n int, hash, label, name string, args ...string) (session.Check, error) {
 	c := session.Check{ID: fmt.Sprintf("%d-%s", n, label), Attempt: n, Command: strings.Join(append([]string{name}, args...), " "), Fingerprint: hash}
+	if err := r.Record("intent", c); err != nil {
+		return c, err
+	}
 	result, err := r.Sandbox.Execute(ctx, scratch, name, args...)
 	if err != nil {
+		c.Exit = -1
+		c.Diagnostic = bounded(err.Error())
+		if logErr := r.Record("output", c); logErr != nil {
+			return c, logErr
+		}
 		return c, err
 	}
 	c.Exit = result.Exit
@@ -24,7 +32,7 @@ func (r *run) check(ctx context.Context, scratch string, n int, hash, label, nam
 	}
 	c.Diagnostic = bounded(string(out))
 	r.Checks = append(r.Checks, c)
-	return c, nil
+	return c, r.Record("output", c)
 }
 
 func bounded(s string) string {
@@ -48,6 +56,11 @@ func (r *run) verify(ctx context.Context, s Story, checks []assertion, n int) er
 		return err
 	}
 	r.ChangedPaths = paths
+	if r.Dir() != "" {
+		if err := r.Save(); err != nil {
+			return err
+		}
+	}
 	if err := r.checkCandidate(ctx, s, checks, n, hash); err != nil {
 		return err
 	}
@@ -90,7 +103,7 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	if err := r.probe(ctx, scratch, n, hash); err != nil {
 		return err
 	}
-	args, err := r.Sandbox.VerifyArgs(ctx)
+	args, err := r.Sandbox.VerifyArgs(ctx, hash)
 	if err != nil {
 		return err
 	}

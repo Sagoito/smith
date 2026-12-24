@@ -37,26 +37,45 @@ func (e Engine) startStory(parent context.Context, file string, limit time.Durat
 	}
 	r.Story = string(raw)
 	r.Models = e.Defaults
+	if err := r.Trigger(); err != nil {
+		return nil, err
+	}
 	return r.advance(parent, start, story, "")
 }
 
 // advance charges one uninterrupted segment. Waiting for an answer happens
 // outside the segment and cannot extend the remaining active budget.
 func (r *run) advance(parent context.Context, start time.Time, story Story, answer string) (*session.Report, error) {
-	ctx, cancel := context.WithDeadline(parent, r.Deadline)
+	watched, closeWatch, err := r.Watch(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer closeWatch()
+	ctx, cancel := context.WithDeadline(watched, r.Deadline)
 	defer cancel()
-	err := r.preflight(ctx, answer != "")
+	err = r.preflight(ctx, r.BaseCommit != "")
 	if err != nil && answer != "" && ctx.Err() == nil {
 		return nil, err
 	}
 	if err == nil {
 		if answer != "" {
+			r.Progress = session.Progress{}
 			r.Clarifications[len(r.Clarifications)-1].Answer = answer
 			r.Outcome = "running"
 			r.Reason = ""
 			r.NextAction = ""
 		}
-		err = r.perform(ctx, story)
+		if r.Unattended && r.Story == "" {
+			err = r.hydrate(ctx)
+		}
+		if err == nil && r.Unattended {
+			story, err = parse(r.Story)
+		}
+		if err == nil {
+			if err = r.Save(); err == nil {
+				err = r.perform(ctx, story)
+			}
+		}
 	}
 	r.ActiveElapsed += time.Since(start)
 	if err != nil && r.LastStage != "intake" {
@@ -105,6 +124,9 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 			return fmt.Errorf("resume from the original checkout and branch")
 		}
 	} else {
+		if r.Workspace != "" && r.Workspace != cwd {
+			return fmt.Errorf("wrong worker checkout")
+		}
 		r.Workspace = cwd
 		r.Branch = branch
 		r.BaseCommit, err = r.Sandbox.Resolve(ctx, "HEAD")
@@ -121,7 +143,12 @@ func (r *run) perform(ctx context.Context, s Story) error {
 		return err
 	}
 	raw := r.resolvedStory()
-	res, err := r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, probes...))
+	var res runtime.Result
+	if saved := r.Progress.Assessment; saved != nil {
+		res = *saved
+	} else {
+		res, err = r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, probes...))
+	}
 	if err != nil {
 		return err
 	}
@@ -131,6 +158,10 @@ func (r *run) perform(ctx context.Context, s Story) error {
 	status, next, err := decision(res)
 	if err != nil {
 		return err
+	}
+	if status == "needs_clarification" && r.Unattended {
+		r.review("assessment requires human scope decision: " + bounded(next))
+		return nil
 	}
 	if status == "needs_clarification" {
 		return r.pause(next, res.Reason)
@@ -163,6 +194,9 @@ func (r *run) clean(ctx context.Context) error {
 }
 
 func (r *run) call(ctx context.Context, stage, model, mode, prompt string) (runtime.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return runtime.Result{}, err
+	}
 	r.LastStage = stage
 	a := session.Attempt{Stage: stage, Assignment: model, Outcome: "running", Ordinal: 1, Calls: 1}
 	for _, old := range r.Attempts {
@@ -171,6 +205,9 @@ func (r *run) call(ctx context.Context, stage, model, mode, prompt string) (runt
 		}
 	}
 	r.Attempts = append(r.Attempts, a)
+	if err := r.Record("intent", a); err != nil {
+		return runtime.Result{}, err
+	}
 	if err := r.Save(); err != nil {
 		return runtime.Result{}, err
 	}
@@ -183,5 +220,21 @@ func (r *run) call(ctx context.Context, stage, model, mode, prompt string) (runt
 		a.Outcome = "failed"
 	}
 	r.Attempts[len(r.Attempts)-1] = a
+	if err == nil {
+		switch stage {
+		case "assessment":
+			r.Progress.Assessment = &res
+		case "implementation":
+			r.Progress.Implementation = &res
+		case "review":
+			r.Progress.Reviewer = &res
+		}
+	}
+	if saveErr := r.Save(); saveErr != nil {
+		return runtime.Result{}, saveErr
+	}
+	if logErr := r.Record("verdict", res); logErr != nil {
+		return runtime.Result{}, logErr
+	}
 	return res, err
 }

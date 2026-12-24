@@ -147,9 +147,15 @@ func classify(log string, paths []string) (string, error) {
 }
 
 func (r *run) failure(ctx context.Context, c session.Cycle) (string, error) {
+	if err := r.Record("intent", "read failed Verify steps"); err != nil {
+		return "", err
+	}
 	data, err := r.Host.GitHub(ctx, "", "run", "view", strconv.FormatInt(c.RunID, 10), "--repo", "github.com/"+repo, "--attempt", strconv.Itoa(c.Attempt), "--log-failed")
 	if err != nil {
 		return "", fmt.Errorf("cannot read failed Verify steps: %w", err)
+	}
+	if err := r.Record("output", bounded(private.ReplaceAllString(string(data), "[redacted]"))); err != nil {
+		return "", err
 	}
 	return classify(string(data), r.ChangedPaths)
 }

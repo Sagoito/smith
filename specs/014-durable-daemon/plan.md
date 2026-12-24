@@ -1,0 +1,1 @@
+Use a private append-only SQLite log and retain JSON reports for CLI compatibility. Isolate worktree directory changes in worker processes. Pin intake to the approved repository and use host gh for issue context. Reuse deterministic verification, process groups and delivery. Never replay uncertain publication.

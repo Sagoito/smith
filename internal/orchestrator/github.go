@@ -27,6 +27,9 @@ func (r *run) api(ctx context.Context, method, path string, body, into any) erro
 		input = string(data)
 		args = append(args, "--input", "-")
 	}
+	if err := r.Record("intent", method+" "+path); err != nil {
+		return err
+	}
 	data, err := r.Host.GitHub(ctx, input, args...)
 	if err != nil {
 		return fmt.Errorf("GitHub %s %s failed, check gh login and permissions: %w", method, path, err)
@@ -94,7 +97,7 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 			"base":  "main",
 			"head":  d.Branch,
 			"draft": true,
-			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes.",
+			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes." + r.assumptions(),
 		}
 		if err := r.api(ctx, "POST", repositoryAPI+"/pulls", body, &p); err != nil {
 			return "", err
@@ -134,6 +137,12 @@ func (r *run) ready(ctx context.Context, c session.Cycle) error {
 		return err
 	}
 	// The PR description belongs to its editors, including during CI.
+	if r.Unattended {
+		r.LastStage = "posting_evidence"
+		if err := r.Save(); err != nil {
+			return err
+		}
+	}
 	comments := fmt.Sprintf("%s/issues/%d/comments", repositoryAPI, d.Number)
 	var comment struct{ ID int64 }
 	if err := r.api(ctx, "POST", comments, map[string]string{"body": r.receipt()}, &comment); err != nil {
@@ -151,6 +160,10 @@ func (r *run) ready(ctx context.Context, c session.Cycle) error {
 	node, err := r.draft(ctx, c.Commit)
 	if err != nil {
 		return err
+	}
+	if r.Unattended {
+		r.Outcome, r.Reason = "completed", "verified draft awaiting human review"
+		return nil
 	}
 	const query = "mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{id isDraft headRefOid baseRefOid}}}"
 	var result struct {

@@ -8,7 +8,7 @@ import (
 	"smith/internal/session"
 )
 
-// Host owns authenticated operations. Only delivery may use it.
+// Host owns authenticated operations. Issue intake and delivery use it.
 type Host interface {
 	GitHub(ctx context.Context, input string, args ...string) ([]byte, error)
 	Push(ctx context.Context, index, ref, sha, previous string) error

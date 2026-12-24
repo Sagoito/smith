@@ -20,7 +20,10 @@ var validID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 const MaxQuestions = 3
 
 func load(dir, id string) (*Report, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	b, cursor, err := latest(dir, id)
+	if errors.Is(err, os.ErrNotExist) {
+		b, err = os.ReadFile(filepath.Join(dir, "report.json"))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -28,6 +31,7 @@ func load(dir, id string) (*Report, error) {
 	if json.Unmarshal(b, &r) != nil || r.ID != id || r.Outcome == "" {
 		return nil, errors.New("invalid run report")
 	}
+	r.cursor = cursor
 	r.dir = dir
 	return &r, nil
 }
@@ -96,6 +100,20 @@ func Resume(id string, number int, answer string, advance func(*Report, string) 
 	if err = r.Pending(); err != nil {
 		return nil, err
 	}
+	// Preserve CLI validation of the exported pause. The projection may
+	// increase elapsed time, but can never restore spent budget or change inputs.
+	b, err := os.ReadFile(r.path())
+	if err != nil {
+		return nil, err
+	}
+	var pause Report
+	if json.Unmarshal(b, &pause) != nil || pause.ID != id {
+		return nil, errors.New("invalid paused report")
+	}
+	if err := pause.Pending(); err != nil {
+		return nil, err
+	}
+	r.ActiveElapsed = max(r.ActiveElapsed, pause.ActiveElapsed)
 	if number != len(r.Clarifications) {
 		return nil, fmt.Errorf("stale answer: expected --question %d", len(r.Clarifications))
 	}

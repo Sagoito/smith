@@ -14,8 +14,10 @@ import (
 
 // Driver owns the process working directory during a single run.
 type Driver struct {
-	trusted  baseline
-	original string
+	IsolateVerification bool
+	base, fingerprint   string
+	trusted             baseline
+	original            string
 }
 
 func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
@@ -50,11 +52,36 @@ func (d *Driver) Provision(ctx context.Context, dir, base string) (string, error
 	if err != nil {
 		return "", err
 	}
-	d.trusted, err = snapshot(ctx, tmp)
+	d.trusted, err = snapshot(ctx, tmp, base)
 	if err != nil {
 		return "", err
 	}
+	d.base = base
 	candidate := filepath.Join(dir, "candidate")
+	if info, err := os.Lstat(candidate); err == nil {
+		if !info.IsDir() {
+			return "", fmt.Errorf("unsafe retained candidate")
+		}
+		common, err := git(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if err != nil {
+			return "", err
+		}
+		if err = os.Chdir(candidate); err != nil {
+			return "", err
+		}
+		got, err := git(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if err != nil || got != common {
+			return "", fmt.Errorf("candidate belongs to another repository")
+		}
+		head, err := git(ctx, "rev-parse", "HEAD")
+		if err != nil || head != base {
+			return "", fmt.Errorf("retained candidate base changed")
+		}
+		if _, err := git(ctx, "symbolic-ref", "-q", "HEAD"); err == nil {
+			return "", fmt.Errorf("candidate must remain detached")
+		}
+		return candidate, nil
+	}
 	if _, err := git(ctx, "worktree", "add", "--detach", candidate, base); err != nil {
 		return "", fmt.Errorf("create candidate: %w", err)
 	}
@@ -90,10 +117,35 @@ func (d *Driver) Origin(ctx context.Context, push bool) (string, error) {
 	return git(ctx, "remote", "get-url", "--all", "origin")
 }
 
-func (d *Driver) Intact() bool                                     { return d.trusted.intact() }
-func (d *Driver) Scratch() (string, error)                         { return os.MkdirTemp(d.trusted.dir, "scratch-") }
-func (d *Driver) VerifyArgs(ctx context.Context) ([]string, error) { return d.trusted.verifyArgs(ctx) }
+func (d *Driver) Intact() bool             { return d.trusted.intact() }
+func (d *Driver) Scratch() (string, error) { return os.MkdirTemp(d.trusted.dir, "scratch-") }
+func (d *Driver) VerifyArgs(ctx context.Context, fingerprint string) ([]string, error) {
+	d.fingerprint = fingerprint
+	return d.trusted.verifyArgs(ctx)
+}
 func (d *Driver) Execute(ctx context.Context, scratch, name string, args ...string) (sandbox.Output, error) {
+	if d.IsolateVerification && name == "make" {
+		// Rebuild the verified view from Git blobs and fingerprinted edits only.
+		// Ignored files in the candidate must never supply verification scripts.
+		v, err := captureViews(ctx, d.base, d.fingerprint)
+		if err != nil {
+			return sandbox.Output{}, err
+		}
+		files := v.selectFiles(true, true)
+		dir, err := os.MkdirTemp(d.trusted.dir, "verify-")
+		if err != nil {
+			return sandbox.Output{}, err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		if err := files.write(dir); err != nil {
+			return sandbox.Output{}, err
+		}
+		result, err := output(process.SandboxIn(ctx, dir, d.trusted.goRoot, scratch, name, args...))
+		if err == nil && !files.intact(dir) {
+			return sandbox.Output{}, fmt.Errorf("verification changed source view")
+		}
+		return result, err
+	}
 	return output(process.Sandbox(ctx, d.trusted.goRoot, scratch, name, args...))
 }
 

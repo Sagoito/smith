@@ -24,6 +24,9 @@ func (e Engine) Resume(ctx context.Context, id string, number int, answer string
 }
 
 func (r *run) resolvedStory() string {
+	if r.Unattended {
+		return "Unattended daemon run.\n" + r.Story + "\n\n" + r.Brief
+	}
 	if len(r.Clarifications) == 0 {
 		return r.Story
 	}

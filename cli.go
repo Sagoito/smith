@@ -18,6 +18,7 @@ import (
 	"smith/internal/session"
 )
 
+// dispatch is the local development wrapper. Unattended requests enter via smithd.
 func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Writer) int {
 	action, params := args[0], args[1:]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)

@@ -21,7 +21,22 @@ type Review struct {
 	Decision, Reason, Fingerprint string
 }
 
+// Progress stores the inputs needed to resume a partially completed iteration.
+type Progress struct {
+	Assessment, Implementation, Reviewer *runtime.Result
+	ReviewHash, Blocker                  string
+	Before                               []int
+	Iteration                            int
+	Diagnostic                           string
+}
+
 type Report struct {
+	cursor   int64
+	Progress Progress `json:",omitzero"`
+	IssueURL string   `json:",omitempty"`
+	Brief    string   `json:",omitempty"`
+
+	Unattended                                             bool `json:",omitempty"`
 	Delivery                                               *Delivery
 	InstructionVersion                                     string
 	Candidate                                              string
@@ -89,10 +104,15 @@ func New(start, deadline time.Time) (*Report, error) {
 	return r, nil
 }
 
-func (r *Report) path() string { return filepath.Join(r.dir, "report.json") }
-func (r *Report) Save() error {
+func (r *Report) path() string   { return filepath.Join(r.dir, "report.json") }
+func (r *Report) Trigger() error { return r.checkpoint("trigger") }
+func (r *Report) Save() error    { return r.checkpoint("state") }
+func (r *Report) checkpoint(kind string) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
+		return err
+	}
+	if err := EmitEvent(r.ID, Event{Kind: kind, Payload: b}); err != nil {
 		return err
 	}
 	tmp := r.path() + ".tmp"
