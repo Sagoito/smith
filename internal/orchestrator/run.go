@@ -134,7 +134,13 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 			return err
 		}
 	}
-	return r.clean(ctx)
+	if err := r.clean(ctx); err != nil {
+		return err
+	}
+	if r.Delivery != nil {
+		return r.target(ctx)
+	}
+	return nil
 }
 
 func (r *run) perform(ctx context.Context, s Story) error {

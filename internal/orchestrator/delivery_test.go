@@ -52,8 +52,13 @@ exec "` + realGit + `" "$@"`
 		{"edited", "assess docs approve", "completed", 1},
 		{"success", "assess docs approve", "completed", 1},
 		{"blocked", "assess docs reject", "needs_review", 0},
+		{"fork", "assess docs approve", "failed", 0},
+		{"missingmeta", "assess docs approve", "failed", 0},
+		{"otherrepo", "assess docs approve", "failed", 0},
+		{"private", "assess docs approve", "failed", 0},
 		{"auth", "assess docs approve", "failed", 0},
 		{"moved", "assess docs approve", "failed", 0},
+		{"visibilityChange", "assess docs approve", "failed", 1},
 		{"stale", "assess docs approve", "failed", 1},
 		{"wrong", "assess docs approve", "failed", 1},
 		{"external", "assess docs approve", "failed", 1},
@@ -136,8 +141,19 @@ exec "` + realGit + `" "$@"`
 			if tc.mode == "ignored" && (len(r.Evidence) != 2 || r.Evidence[1].Outcome != "needs_review" || command("--git-dir="+remote, "for-each-ref") != "") {
 				t.Fatalf("ignored file published or verified: %+v", r.Evidence)
 			}
+			switch tc.mode {
+			case "fork", "missingmeta", "otherrepo", "private", "moved":
+				if len(r.Attempts) != 0 || command("--git-dir="+remote, "for-each-ref") != "" {
+					t.Fatal("invalid target reached the model or published a branch")
+				}
+			}
 			if tc.mode == "uncertain" && !strings.Contains(r.Reason, "cannot confirm evidence") {
 				t.Fatalf("unexpected failure: %s", r.Reason)
+			}
+			if tc.mode == "visibilityChange" {
+				if _, err := os.Stat(filepath.Join(home, "receipt")); !os.IsNotExist(err) || !strings.Contains(r.Reason, "expected public") {
+					t.Fatalf("visibility changed before evidence comment: %s", r.Reason)
+				}
 			}
 			if tc.mode == "edited" {
 				body, err := os.ReadFile(filepath.Join(home, "body"))

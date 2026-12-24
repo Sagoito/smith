@@ -25,10 +25,15 @@ type Request struct {
 }
 
 // Queue commits intake before returning an ID to the HTTP caller.
-func (e Engine) Queue(root string, req Request) (*session.Report, error) {
+func (e Engine) Queue(ctx context.Context, root string, req Request) (*session.Report, error) {
 	prompt := strings.TrimSpace(req.Prompt)
 	if req.Repo != repo || (req.IssueURL == "") == (prompt == "") || req.IssueURL != "" && !validIssue.MatchString(req.IssueURL) {
 		return nil, session.ErrInput
+	}
+	// Bind the operator's submission to this checkout before the worker starts.
+	base, err := e.Sandbox.Resolve(ctx, "HEAD")
+	if err != nil {
+		return nil, err
 	}
 	start := time.Now()
 	r, err := session.New(start, start.Add(activeLimit))
@@ -37,6 +42,7 @@ func (e Engine) Queue(root string, req Request) (*session.Report, error) {
 	}
 	r.Models = e.Defaults
 	r.Workspace = root
+	r.Branch, r.BaseCommit = "main", base
 	r.Unattended = true
 	r.Delivery = &session.Delivery{Branch: "codex/smith-" + r.ID}
 	r.IssueURL = req.IssueURL

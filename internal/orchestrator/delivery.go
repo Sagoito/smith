@@ -21,9 +21,6 @@ func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
 	if len(d.Cycles) >= 2 {
 		return "", fmt.Errorf("two CI cycles consumed")
 	}
-	if err := r.target(ctx); err != nil {
-		return "", err
-	}
 	parent, previous := r.BaseCommit, ""
 	if len(d.Cycles) == 1 {
 		first := d.Cycles[0]
@@ -47,6 +44,11 @@ func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, ca
 	d := r.Delivery
 	sha := next.Commit
 	if next.Result == "reserved" {
+		if next.Attempt == 1 {
+			if err := r.target(ctx); err != nil {
+				return "", err
+			}
+		}
 		d.Cycles = append(d.Cycles, next)
 		if err := r.Save(); err != nil {
 			return "", err

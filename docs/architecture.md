@@ -172,7 +172,12 @@ external queries. Store feature artifacts in Git and local run state outside tra
 
 ### M4 implementation boundary
 
-`run --deliver` opts in at intake for this private repository. A separate
+`run --deliver` and submissions to the private daemon socket authorize
+publication to the public, non-fork `Sagoito/smith` repository. The daemon
+pins HEAD at submission. Before assessment and before public writes, Smith
+checks both origin URLs, repository identity, visibility and the main SHA.
+Issue text and model summaries cannot authorize delivery. Public messages
+use host-generated evidence and omit file paths and model output. A separate
 Git index builds a commit from the same byte stream used for the approved
 fingerprint. The candidate stays detached at the original base for repairs.
 Each file assertion must match a changed path and the corresponding blob
