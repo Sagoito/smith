@@ -8,7 +8,8 @@ in the Codex sandbox and asks a fresh read-only session to review the result.
 By default the patch stays local. With `--deliver`, Smith can publish a draft
 and request human review after CI passes. A human owns the merge.
 
-See the [product vision](docs/vision.md) for the intended workflow and current priorities.
+See the [roadmap](docs/roadmap.md) for planned GitHub Actions support and
+[open milestones](https://github.com/Sagoito/smith/milestones) for current work.
 
 ## Try it
 
@@ -284,24 +285,6 @@ The [M1 live evaluation](docs/evaluations/m1/README.md) records six stories,
 token usage, an unsuccessful run and a verification regression. Follow its
 replay guide when comparing future versions. A file assertion that already
 matched before editing needs review unless the change adds another occurrence.
-
-## Roadmap
-
-| Milestone | Outcome |
-| --- | --- |
-| M0 · Bootstrap | Development tools, specification, governance and checks |
-| M1 · [Run one story](specs/001-run-story/spec.md) | Local result with scope decision, bounded execution and evidence |
-| M2 · [Clarification](specs/002-clarify-resume/spec.md) | Ask, pause and resume the same run in interactive or headless mode |
-| M3 · [Verification](specs/003-verify-story/spec.md) | Managed worktrees, sandboxed execution and independent review |
-| M4 · [Delivery](specs/004-deliver-story/spec.md) | Draft PR, bounded CI repair and human review |
-| M5 · [Behavioral verification](specs/005-verify-behavior/spec.md) (proposed) | Deliver code with independent evidence and additive regression tests |
-
-The [M5 autonomy audit](docs/evaluations/m5/README.md) compares two live code
-stories with independent checks and identifies where Smith still needs help.
-
-Use Smith for its own development as each capability becomes reliable.
-Read the [architecture](docs/architecture.md) and [constitution](.specify/memory/constitution.md)
-before proposing changes.
 
 ## Reproducing Verify
 
