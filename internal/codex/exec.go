@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"smith/internal/process"
+	"smith/internal/runtime"
 )
 
 //go:embed schemas/result.json
@@ -20,13 +21,10 @@ var schema []byte
 //go:embed schemas/review.json
 var reviewSchema []byte
 
-type Result struct {
-	Decision, Reason, Question, Proposal, Summary, Verification string
-	Tokens                                                      map[string]int64 `json:"-"`
-}
+type Adapter struct{}
 
-func Invoke(ctx context.Context, dir, stage, model, mode, prompt string) (Result, error) {
-	var r Result
+func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt string) (runtime.Result, error) {
+	var r runtime.Result
 	tmp, err := os.MkdirTemp(dir, "codex-")
 	if err != nil {
 		return r, err

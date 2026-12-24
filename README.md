@@ -1,6 +1,6 @@
 # Smith
 
-Smith is a Go CLI for delegating one engineering story at a time. The target is a
+Smith runs engineering stories through a local development CLI or a headless HTTP daemon. The target is a
 draft pull request with evidence for each acceptance criterion and a human merge decision.
 
 Smith implements one story in a separate Git worktree. Smith runs checks
@@ -139,7 +139,7 @@ does not count toward the active time limit.
 
 Return to the same clean checkout, branch and commit. Smith reuses the saved
 story and model assignments even if the source file or environment changes.
-A legacy report or interrupted worker cannot resume. See the
+CLI resume handles saved clarifications only. Daemon crash recovery is described below. See the
 [M2 rehearsal](specs/002-clarify-resume/quickstart.md).
 
 ## Inspect a candidate
@@ -203,6 +203,57 @@ action. A reserved cycle can mean a write was interrupted. Smith never replays
 an uncertain write. Use the private report to compare exact criteria and
 decisions with the check IDs in the PR. See the [M4 rehearsal](specs/004-deliver-story/quickstart.md).
 
+## Run smithd
+
+Use a trusted, clean checkout of current main with the same repository,
+tools and stored host credentials as [delivery](#deliver-a-story).
+Build the daemon outside the checkout. The default socket lives under
+the user's configuration directory in `smith/smithd.sock`. To choose a
+shorter path in a private directory, start it with the following commands.
+
+```sh
+go mod download
+go build -o "$HOME/.local/bin/smithd" ./cmd/smithd
+smithd -socket "$HOME/.smithd.sock"
+```
+
+From another terminal, submit one issue or replace `issue_url` with
+`prompt` and a story. Submitting a run authorizes model usage, a branch
+push, a draft PR and a verification comment. Keep the socket private.
+The daemon leaves the PR in draft for a human.
+
+```sh
+curl --unix-socket "$HOME/.smithd.sock" http://localhost/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"repo":"Sagoito/smith","issue_url":"https://github.com/Sagoito/smith/issues/42"}'
+id=REPLACE_WITH_RETURNED_SESSION_ID
+curl --unix-socket "$HOME/.smithd.sock" "http://localhost/runs/$id"
+curl --unix-socket "$HOME/.smithd.sock" -X POST "http://localhost/runs/$id/stop"
+```
+
+A successful submission returns HTTP 202 and `session_id`. GET returns
+the private report including `Outcome`, `Evidence`, `Checks` and `Delivery`.
+Stop is terminal. It bypasses the worker lock and cancels the command group.
+Restart the daemon in the original checkout to recover unfinished runs,
+or use `smithd -worker "$id"` to wake a single interrupted worker.
+Recovery preserves the original 30-minute deadline. Inspect any uncertain
+external writes before taking further action.
+
+Use the [story format](#run-a-story) for independently checkable criteria.
+A plain prompt becomes one criterion. Unsupported assertions still require
+a human. Issue intake includes the title, body, paginated comments and
+referenced text files at the base commit. The brief records unavailable
+files. Intake allows 256 KiB for the issue and comments, up to 32 file
+references and 64 KiB per text file. Unattended verification uses an
+isolated source snapshot with the same limits as test replay. Review rules
+come from the base Git tree. Protected changes produce
+`REQUIRES_HUMAN_REVIEW` and block publication.
+
+Keep the private run directory outside Git. It contains the authoritative
+SQLite journal in `events.db`, a JSON export and any retained candidate.
+The existing CLI is a local development wrapper with its own interactive
+clarification and delivery options.
+
 ## Change how Smith works
 
 | Responsibility | Where to edit |
@@ -212,7 +263,7 @@ decisions with the check IDs in the PR. See the [M4 rehearsal](specs/004-deliver
 | Judge the patch and explain the verdict | [Reviewer](agents/reviewer/instructions.md) |
 | Trace observable behavior during implementation and review | [Behavioral verification](skills/behavioral-verification/SKILL.md) |
 | Inspect the diff and evaluate evidence | [Code review](skills/code-review/SKILL.md) |
-| Enforce permissions, budgets and completion rules | [Go workflow](internal/run/) |
+| Enforce permissions, budgets and completion rules | [Go workflow](internal/orchestrator/) |
 
 [Common instructions](agents/common.md) apply to all three roles. Smith embeds
 the Markdown at build time. Rebuild the runner after an instruction change.

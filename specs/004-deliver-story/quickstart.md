@@ -36,7 +36,7 @@ repair or merge. Reruns and repairs have scripted coverage only.
 
 ## Post-review regression checks
 
-Run `go test ./internal/run -run 'TestDelivery|TestPublish|TestClassify'`.
+Run `go test ./internal/orchestrator -run 'TestDelivery|TestPublish|TestClassify'`.
 The scripted suite now covers mixed tracked and ignored files, a mismatched
 blob count, Git push URL rewriting, unrelated diagnostics in mixed logs,
 human edits during CI and an unconfirmed evidence comment. The CLI suite

@@ -1,6 +1,6 @@
 # Validation
 
-1. Run `make test` and `make verify`. Run `go test ./agents ./internal/run`
+1. Run `make test` and `make verify`. Run `go test ./agents ./internal/orchestrator`
    while iterating. The [case matrix](../../docs/agent-handoff-research.md#cases-to-run-before-adopting-the-change)
    describes the expected prompt boundaries and negative controls.
 2. Build baseline and revised runners outside the target checkout. Pin and

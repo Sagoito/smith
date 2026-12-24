@@ -11,9 +11,14 @@ import (
 	"os/exec"
 	"strings"
 
-	workflow "smith/internal/run"
+	"smith/internal/codex"
+	"smith/internal/host"
+	"smith/internal/orchestrator"
+	"smith/internal/sandbox/worktree"
+	"smith/internal/session"
 )
 
+// dispatch is the local development wrapper. Unattended requests enter via smithd.
 func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Writer) int {
 	action, params := args[0], args[1:]
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
@@ -39,15 +44,16 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 		return 2
 	}
 	arg := flags.Arg(0)
-	var r *workflow.Report
+	engine := orchestrator.Engine{Sandbox: &worktree.Driver{}, Runtime: codex.Adapter{}, Defaults: codex.Defaults(), Host: host.Client{}}
+	var r *session.Report
 	var err error
 	switch {
 	case action == "run":
-		r, err = workflow.Start(ctx, arg, *deliver)
+		r, err = engine.Start(ctx, arg, *deliver)
 	case set["answer"]:
-		r, err = workflow.Resume(ctx, arg, *number, *answer)
+		r, err = engine.Resume(ctx, arg, *number, *answer)
 	default:
-		r, err = workflow.Show(arg)
+		r, err = session.Show(arg)
 	}
 	if err != nil {
 		return problem(stderr, err)
@@ -81,7 +87,7 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 				if strings.TrimSpace(text) == "" {
 					return 3
 				}
-				r, err = workflow.Resume(ctx, r.ID, len(r.Clarifications), text)
+				r, err = engine.Resume(ctx, r.ID, len(r.Clarifications), text)
 				if err != nil {
 					return problem(stderr, err)
 				}
@@ -94,7 +100,7 @@ func dispatch(ctx context.Context, args []string, in *os.File, out, stderr io.Wr
 
 func problem(w io.Writer, err error) int {
 	_, _ = fmt.Fprintln(w, err)
-	if errors.Is(err, workflow.ErrInput) {
+	if errors.Is(err, session.ErrInput) {
 		return 2
 	}
 	return 1

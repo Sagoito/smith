@@ -42,7 +42,7 @@ What should it learn once, and what must it check again?
 
 The [assessor](../agents/assessor/instructions.md) investigates the current
 behavior, relevant tests and possible evidence. When the request is actionable,
-[perform](../internal/run/run.go) passes the resolved story to implementation.
+[perform](../internal/orchestrator/run.go) passes the resolved story to implementation.
 The [engineer prompt](../agents/prompts.go) receives no investigation findings.
 A second session has to locate the same entry points. We have no measurement
 of how much of that repeated work is avoidable.

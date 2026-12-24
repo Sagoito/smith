@@ -18,7 +18,7 @@ and builds a small Git fixture where only the saved duration changes. The
 reviewer must reject the missing CLI output.
 
 ```sh
-go test -tags=live -count=1 -timeout 3m -v -run '^TestDisplayReview$' ./internal/run
+go test -tags=live -count=1 -timeout 3m -v -run '^TestDisplayReview$' ./internal/orchestrator
 ```
 
 ## Rehearsal record · 2026-12-20

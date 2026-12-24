@@ -1,11 +1,13 @@
 package codex
 
-import "os"
+import (
+	"os"
 
-type Models struct{ Assess, Implement, Review string }
+	"smith/internal/runtime"
+)
 
-func Defaults() Models {
-	m := Models{Assess: "gpt-6-luna", Implement: "gpt-6.2-sol"}
+func Defaults() runtime.Models {
+	m := runtime.Models{Assess: "gpt-6-luna", Implement: "gpt-6.2-sol"}
 	if v := os.Getenv("SMITH_MODEL"); v != "" {
 		m.Assess, m.Implement = v, v
 	}

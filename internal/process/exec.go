@@ -34,6 +34,11 @@ func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...s
 		"PATH=" + filepath.Join(goRoot, "bin") + ":" + os.Getenv("PATH"),
 		"XDG_CACHE_HOME=" + scratch,
 	}
+	// Sandbox HOME is disposable. Keep the preloaded Go module cache
+	// visible for offline builds without exposing host configuration.
+	if os.Getenv("GOMODCACHE") == "" && os.Getenv("GOPATH") == "" && os.Getenv("HOME") != "" {
+		env = append(env, "GOMODCACHE="+filepath.Join(os.Getenv("HOME"), "go", "pkg", "mod"))
+	}
 	out, err := execute(ctx, dir, nil, env, "codex", append(command, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -63,11 +68,6 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 	for _, v := range os.Environ() {
 		key, _, _ := strings.Cut(v, "=")
 		switch key {
-		case "GH_CONFIG_DIR", "XDG_CONFIG_HOME":
-			// Only direct host gh calls use the operator's stored login.
-			if name == "gh" {
-				cmd.Env = append(cmd.Env, v)
-			}
 		case "HOME", "PATH", "USER", "TMPDIR", "LANG", "FAKE_LOG", "FAKE_STEPS", "GOCACHE", "GOPATH", "GOMODCACHE", "GOROOT", "XDG_CACHE_HOME":
 			cmd.Env = append(cmd.Env, v)
 		}
@@ -78,4 +78,9 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 		return out, ctx.Err()
 	}
 	return out, err
+}
+
+// WithEnv runs a host command with explicit environment additions.
+func WithEnv(ctx context.Context, input string, env []string, name string, args ...string) ([]byte, error) {
+	return execute(ctx, "", strings.NewReader(input), env, name, args...)
 }

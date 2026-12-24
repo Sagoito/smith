@@ -1,0 +1,240 @@
+package orchestrator
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"smith/agents"
+	"smith/internal/runtime"
+	"smith/internal/session"
+)
+
+const activeLimit = 30 * time.Minute
+
+func (e Engine) Start(parent context.Context, file string, deliver bool) (*session.Report, error) {
+	return e.startStory(parent, file, activeLimit, deliver)
+}
+
+func (e Engine) startStory(parent context.Context, file string, limit time.Duration, deliver bool) (*session.Report, error) {
+	start := time.Now()
+	raw, err := session.ReadStory(file)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
+	}
+	story, err := parse(string(raw))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
+	}
+	report, err := session.New(start, start.Add(limit))
+	if err != nil {
+		return nil, err
+	}
+	r := &run{Engine: e, Report: report}
+	if deliver {
+		r.Delivery = &session.Delivery{Branch: "codex/smith-" + r.ID}
+	}
+	r.Story = string(raw)
+	r.Models = e.Defaults
+	if err := r.Trigger(); err != nil {
+		return nil, err
+	}
+	return r.advance(parent, start, story, "")
+}
+
+// advance charges one uninterrupted segment. Waiting for an answer happens
+// outside the segment and cannot extend the remaining active budget.
+func (r *run) advance(parent context.Context, start time.Time, story Story, answer string) (*session.Report, error) {
+	watched, closeWatch, err := r.Watch(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer closeWatch()
+	ctx, cancel := context.WithDeadline(watched, r.Deadline)
+	defer cancel()
+	err = r.preflight(ctx, r.BaseCommit != "")
+	if err != nil && answer != "" && ctx.Err() == nil {
+		return nil, err
+	}
+	if err == nil {
+		if answer != "" {
+			r.Progress = session.Progress{}
+			r.Clarifications[len(r.Clarifications)-1].Answer = answer
+			r.Outcome = "running"
+			r.Reason = ""
+			r.NextAction = ""
+		}
+		if r.Unattended && r.Story == "" {
+			err = r.hydrate(ctx)
+		}
+		if err == nil && r.Unattended {
+			story, err = parse(r.Story)
+		}
+		if err == nil {
+			if err = r.Save(); err == nil {
+				err = r.perform(ctx, story)
+			}
+		}
+	}
+	r.ActiveElapsed += time.Since(start)
+	if err != nil && r.LastStage != "intake" {
+		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		if paths, _, e := r.Sandbox.Diff(cleanup); e == nil {
+			r.ChangedPaths = paths
+		}
+		stop()
+	}
+	if restoreErr := r.Sandbox.Destroy(); restoreErr != nil {
+		err = fmt.Errorf("restore source checkout: %w", restoreErr)
+	}
+	if ctx.Err() != nil {
+		r.NextAction = ""
+	}
+	switch {
+	case ctx.Err() == context.DeadlineExceeded:
+		r.Outcome = "timed_out"
+		r.Reason = "active deadline reached"
+	case ctx.Err() != nil:
+		r.Outcome = "interrupted"
+		r.Reason = "interrupted"
+	case err != nil:
+		r.Outcome = "failed"
+		r.Reason = err.Error()
+	}
+	if r.Outcome == "needs_clarification" {
+		r.Deadline = time.Time{}
+	}
+	if r.Exit() != 0 && r.NextAction == "" {
+		r.NextAction = "Inspect the report and retained changes before trying again."
+	}
+	if err = r.Save(); err != nil {
+		return nil, err
+	}
+	return r.Report, nil
+}
+
+func (r *run) preflight(ctx context.Context, resuming bool) error {
+	cwd, branch, err := r.Sandbox.Checkout(ctx)
+	if err != nil {
+		return err
+	}
+	if resuming {
+		if r.Workspace != cwd || r.Branch != branch {
+			return fmt.Errorf("resume from the original checkout and branch")
+		}
+	} else {
+		if r.Workspace != "" && r.Workspace != cwd {
+			return fmt.Errorf("wrong worker checkout")
+		}
+		r.Workspace = cwd
+		r.Branch = branch
+		r.BaseCommit, err = r.Sandbox.Resolve(ctx, "HEAD")
+		if err != nil {
+			return err
+		}
+	}
+	return r.clean(ctx)
+}
+
+func (r *run) perform(ctx context.Context, s Story) error {
+	probes, err := r.Sandbox.Probes(ctx, r.BaseCommit)
+	if err != nil {
+		return err
+	}
+	raw := r.resolvedStory()
+	var res runtime.Result
+	if saved := r.Progress.Assessment; saved != nil {
+		res = *saved
+	} else {
+		res, err = r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, probes...))
+	}
+	if err != nil {
+		return err
+	}
+	if err = r.clean(ctx); err != nil {
+		return err
+	}
+	status, next, err := decision(res)
+	if err != nil {
+		return err
+	}
+	if status == "needs_clarification" && r.Unattended {
+		r.review("assessment requires human scope decision: " + bounded(next))
+		return nil
+	}
+	if status == "needs_clarification" {
+		return r.pause(next, res.Reason)
+	}
+	if status != "" {
+		r.Outcome = status
+		r.Reason = res.Reason
+		r.NextAction = next
+		return nil
+	}
+	if res.Verification != "" && !slices.Contains(probes, res.Verification) {
+		return fmt.Errorf("assessment selected an unavailable behavior check")
+	}
+	return r.implement(ctx, s, raw, res.Verification)
+}
+
+func (r *run) clean(ctx context.Context) error {
+	head, err := r.Sandbox.Resolve(ctx, "HEAD")
+	if err != nil {
+		return err
+	}
+	paths, _, err := r.Sandbox.Diff(ctx)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 0 || head != r.BaseCommit {
+		return fmt.Errorf("expected a clean, unchanged disposable checkout")
+	}
+	return nil
+}
+
+func (r *run) call(ctx context.Context, stage, model, mode, prompt string) (runtime.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return runtime.Result{}, err
+	}
+	r.LastStage = stage
+	a := session.Attempt{Stage: stage, Assignment: model, Outcome: "running", Ordinal: 1, Calls: 1}
+	for _, old := range r.Attempts {
+		if old.Stage == stage {
+			a.Ordinal++
+		}
+	}
+	r.Attempts = append(r.Attempts, a)
+	if err := r.Record("intent", a); err != nil {
+		return runtime.Result{}, err
+	}
+	if err := r.Save(); err != nil {
+		return runtime.Result{}, err
+	}
+	start := time.Now()
+	res, err := r.Runtime.RunStep(ctx, r.Dir(), stage, model, mode, prompt)
+	a.Elapsed = time.Since(start)
+	a.Tokens = res.Tokens
+	a.Outcome = "completed"
+	if err != nil {
+		a.Outcome = "failed"
+	}
+	r.Attempts[len(r.Attempts)-1] = a
+	if err == nil {
+		switch stage {
+		case "assessment":
+			r.Progress.Assessment = &res
+		case "implementation":
+			r.Progress.Implementation = &res
+		case "review":
+			r.Progress.Reviewer = &res
+		}
+	}
+	if saveErr := r.Save(); saveErr != nil {
+		return runtime.Result{}, saveErr
+	}
+	if logErr := r.Record("verdict", res); logErr != nil {
+		return runtime.Result{}, logErr
+	}
+	return res, err
+}

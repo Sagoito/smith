@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	workflow "smith/internal/run"
+	"smith/internal/session"
 )
 
 type fixture struct{ bin, repo, story, log, report, id string }
@@ -34,9 +34,9 @@ func (f *fixture) invoke(t *testing.T, code int, input string, args ...string) s
 	}
 	return string(out)
 }
-func (f fixture) load(t *testing.T) workflow.Report {
+func (f fixture) load(t *testing.T) session.Report {
 	t.Helper()
-	var r workflow.Report
+	var r session.Report
 	if err := json.Unmarshal(read(t, f.report), &r); err != nil {
 		t.Fatal(err)
 	}

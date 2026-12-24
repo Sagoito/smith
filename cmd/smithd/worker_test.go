@@ -1,0 +1,283 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"smith/internal/session"
+)
+
+// Kill a real worker between implementation and verification. All network
+// protocols are disabled. The host adapters talk to a local bare remote.
+func TestWorkerRecovery(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	exe := filepath.Join(home, "smithd")
+	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	gh, err := os.ReadFile("../../testdata/delivery/gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(value), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, "mode"), "success")
+	write(filepath.Join(home, "git"), "#!/bin/sh\n"+`if [ "$1 $2" = "remote get-url" ]; then echo https://github.com/Sagoito/smith.git; exit; fi
+exec "`+git+`" "$@"`)
+	write(filepath.Join(home, "gh"), `#!/bin/sh
+[ "$GH_CONFIG_DIR" = "$HOME/gh-config" ] || exit 9
+case "$6" in
+ */issues/2) printf '%s' '{"title":"Document Go","body":"## Acceptance criteria\n- README.md contains \"Install Go first\""}';exit;;
+ */issues/2/comments*) echo '[{"body":"comment evidence"}]';exit;;
+ */contents/README.md*) echo '{"type":"file","encoding":"base64","content":"YmFzZWxpbmU="}';exit;;
+esac
+`+string(gh))
+	write(filepath.Join(home, "codex"), `#!/bin/sh
+set -e
+[ -z "$GH_CONFIG_DIR$XDG_CONFIG_HOME$GH_TOKEN$GITHUB_TOKEN" ]
+if [ "$1" = sandbox ];then
+ if [ ! -f "$FAKE_LOG" ];then
+  touch "$FAKE_LOG"
+  kill -9 "$PPID"
+  exit
+ fi
+ shift 4
+ exec "$@"
+fi
+cat > "$HOME/input"
+grep -q 'comment evidence' "$HOME/input"
+grep -q 'baseline' "$HOME/input"
+while [ "$1" != -o ];do shift;done
+echo call >> "$HOME/calls"
+case $(wc -l < "$HOME/calls" | tr -d ' ') in
+ 1) ;;
+ 2) grep -q 'never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
+ 3) grep -q "pinned reviewer" "$HOME/input";echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
+ *) exit 1;;
+esac
+echo '{"decision":"actionable","summary":"Assumptions: use Go","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
+`)
+	t.Setenv("HOME", home)
+	t.Setenv("FAKE_LOG", filepath.Join(home, "crashed"))
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	t.Setenv("GH_CONFIG_DIR", filepath.Join(home, "gh-config"))
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("GH_TOKEN", "sentinel")
+	t.Setenv("GITHUB_TOKEN", "sentinel")
+	t.Chdir(repo)
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	command := func(args ...string) string {
+		t.Helper()
+		b, err := exec.CommandContext(ctx, git, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v %s", args, err, b)
+		}
+		return string(b)
+	}
+	for _, file := range []string{"agents/common.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(file, "pinned reviewer")
+	}
+	write("README.md", "baseline")
+	write("Makefile", "verify:\n\t@grep -q 'Install Go first' README.md\n")
+	command("init", "-q", "-b", "main")
+	command("add", ".")
+	command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
+	remote := filepath.Join(home, "remote")
+	command("init", "-q", "--bare", remote)
+	command("config", "protocol.allow", "never")
+	command("config", "protocol.file.allow", "always")
+	const origin = "https://github.com/Sagoito/smith.git"
+	command("remote", "add", "origin", origin)
+	command("config", "url."+remote+".insteadOf", origin)
+	done := make(chan error, 1)
+	start := func(id string) {
+		go func() { cmd := exec.CommandContext(ctx, exe, "-worker", id); cmd.Stderr = os.Stderr; done <- cmd.Run() }()
+	}
+	h := handler(root, start)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","issue_url":"https://github.com/Sagoito/smith/issues/2"}`)))
+	var resp map[string]string
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &resp) != nil {
+		t.Fatal(w.Body.String())
+	}
+	id := resp["session_id"]
+	if err := <-done; err == nil {
+		r, _ := session.Show(id)
+		t.Fatalf("expected killed worker, got %+v", r)
+	}
+	pending, err := session.PendingRuns(root)
+	if err != nil || len(pending) != 1 || pending[0] != id {
+		t.Fatal(pending, err)
+	}
+	before, err := session.GetEvents(id, 0, 100)
+	if err != nil || len(before) == 0 {
+		t.Fatal(before, err)
+	}
+	start(id)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/runs/"+id, nil))
+	var r session.Report
+	if json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Outcome != "completed" || len(r.Attempts) != 3 || len(r.Evidence) != 1 || r.Delivery.Number != 7 {
+		t.Fatal(w.Body.String())
+	}
+	after, err := session.GetEvents(id, before[len(before)-1].Seq, 100)
+	if err != nil || len(after) == 0 || after[0].Seq != int64(len(before)+1) {
+		t.Fatal(after, err)
+	}
+	if after[0].Kind != "wake" || string(after[0].Payload) != strconv.Itoa(len(before)) {
+		t.Fatal("wrong recovery cursor", after[0])
+	}
+	counts := map[string]int{}
+	for _, event := range append(before, after...) {
+		counts[event.Kind]++
+	}
+	if counts["trigger"] != 1 || counts["verdict"] != 3 || counts["output"] == 0 || counts["intent"] < 4 || counts["state"] == 0 {
+		t.Fatal(counts)
+	}
+	body, err := os.ReadFile(filepath.Join(home, "body"))
+	if err != nil || !strings.Contains(string(body), "Assumptions: use Go") || !strings.Contains(command("--git-dir="+remote, "log", "-1", "--format=%B", r.Delivery.Branch), "Assumptions: use Go") {
+		t.Fatal(string(body), err)
+	}
+	requests, err := os.ReadFile(filepath.Join(home, "requests"))
+	if err != nil || strings.Contains(string(requests), "graphql") {
+		t.Fatal(string(requests), err)
+	}
+}
+
+// Exercise the actual listener and the independently running host worker.
+func TestDaemonStop(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	exe := filepath.Join(home, "smithd")
+	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	// Keep the socket name below the macOS Unix address limit.
+	socket, err := filepath.Rel(repo, filepath.Join(home, "api"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(home, "child")
+	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(`#!/bin/sh
+sleep 30 &
+echo "$!" > "$FAKE_LOG"
+wait
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	t.Setenv("FAKE_LOG", marker)
+	t.Chdir(repo)
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"}} {
+		if err := exec.Command("git", args...).Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(exe, "-socket", socket)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}}
+	defer client.CloseIdleConnections()
+	request := func(method, path, body string, want int) []byte {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, "http://localhost/runs"+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != want {
+			t.Fatal(resp.StatusCode, string(data), err)
+		}
+		return data
+	}
+	waitFor := func(f func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(4 * time.Second)
+		for !f() {
+			if time.Now().After(deadline) {
+				t.Fatal("timed out")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	waitFor(func() bool { st, err := os.Stat(socket); return err == nil && st.Mode().Perm() == 0600 })
+	var resp map[string]string
+	if err := json.Unmarshal(request("POST", "", `{"repo":"Sagoito/smith","prompt":"update the docs"}`, 202), &resp); err != nil {
+		t.Fatal(err)
+	}
+	id := resp["session_id"]
+	waitFor(func() bool {
+		if report, err := session.Show(id); err == nil && report.Outcome != "running" {
+			t.Fatal(report.Reason)
+		}
+		b, _ := os.ReadFile(marker)
+		return len(b) > 0
+	})
+	data, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 0 {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	request("POST", "/"+id+"/stop", "", 202)
+	waitFor(func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
+	if time.Since(start) > time.Second {
+		t.Fatal("slow group cancellation")
+	}
+	waitFor(func() bool {
+		var r session.Report
+		if err := json.Unmarshal(request("GET", "/"+id, "", 200), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.Outcome == "interrupted"
+	})
+}

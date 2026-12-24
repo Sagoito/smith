@@ -50,14 +50,14 @@ and repairs are enabled.
 Smith should borrow the explicit transfer and targeted feedback. Retain
 the original request alongside the assessor's observations. A mistaken
 interpretation must remain visible to the engineer. Keep the existing
-[correction loop](../internal/run/implement.go) and its
+[correction loop](../internal/orchestrator/implement.go) and its
 [diagnostic instructions](../agents/engineer/correction.md). An additional
 editor, approval step or patch language would add work to this experiment.
 
 ## Smallest useful experiment
 
-Today [perform](../internal/run/run.go) constructs the
-[resolved story](../internal/run/resume.go) and dispatches assessment.
+Today [perform](../internal/orchestrator/run.go) constructs the
+[resolved story](../internal/orchestrator/resume.go) and dispatches assessment.
 On an actionable result it forwards only that story and the assigned model.
 The [response schema](../internal/codex/schemas/result.json) already includes
 a summary. The [engineer](../agents/engineer/instructions.md) must locate
@@ -74,12 +74,12 @@ repository findings help beyond that instruction.
    oversized note and retain normal investigation. Pass the same note on
    corrections with the latest diagnostic separate. After clarification
    use only the new assessment. Keep the note out of the story, criterion
-   binding and [review input](../internal/run/review.go).
+   binding and [review input](../internal/orchestrator/review.go).
 3. Have the engineer verify the cited callers, identify the smallest edit,
    and run the observation before and after the edit. On a correction,
    inspect the current diff first. Record actual results and gaps per
    criterion in the existing verification response. The host still owns
-   [verification and eligibility](../internal/run/verify.go).
+   [verification and eligibility](../internal/orchestrator/verify.go).
 
 Example assessment note for the trial
 
@@ -96,7 +96,7 @@ Example assessment note for the trial
 | --- | --- |
 | Saved report | Seed a valid report with `ActiveElapsed` of 1,234,000,000 ns, model attempts totaling 400 ms and a start an hour ago. Run `smith show <id>` with a recording Codex stub. Expect exit 0, stdout identifying 1,234 milliseconds of active time, identical report bytes and zero calls. Repeat with a different value to catch constants. |
 | Pause and resume | Capture the accumulated value at pause and after resume. Vary the human wait independently of the two active segments. Check that the wait contributes nothing and that show displays the saved total. Check existing run and resume output separately for unintended changes. |
-| False success | Run the same external check on the base, a storage-only conversion and a correct display patch. Only the display patch should pass. Preserve the [live reviewer case](../internal/run/review_live_test.go) for the [observed storage mistake](../specs/002-clarify-resume/quickstart.md). |
+| False success | Run the same external check on the base, a storage-only conversion and a correct display patch. Only the display patch should pass. Preserve the [live reviewer case](../internal/orchestrator/review_live_test.go) for the [observed storage mistake](../specs/002-clarify-resume/quickstart.md). |
 | Information boundaries | Use distinct markers for an earlier clarification, the final assessment and a repair diagnostic in the [fake adapter](../testdata/fake-codex/main.go). Both engineer calls should receive the confirmed answer and final note. Only the repair gets the diagnostic. Review gets the resolved story and independent evidence. A note requesting skipped checks must have no effect on host checks. |
 | Missing or incorrect note | Omit the note, exceed its limit, then cite the wrong duration. Check fallback dispatch offline. In a live trial check whether the engineer corrects the wrong claim by tracing the actual output. |
 
@@ -107,5 +107,5 @@ clarifications, corrections, active time and total and uncached input tokens
 by stage. Record missing telemetry explicitly. [Earlier measurements](evaluations/m1/README.md#where-the-context-went)
 show why implementation savings alone are inconclusive. Keep the simpler
 baseline if correctness or total effort fails to improve. Report human
-review and delivery separately. [Current assertions](../internal/run/evidence.go)
+review and delivery separately. [Current assertions](../internal/orchestrator/evidence.go)
 cannot certify this display, and test edits still require review.

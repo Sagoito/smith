@@ -3,9 +3,9 @@
 ## Baseline
 
 At `cd1d789` the [workflow](../../.github/workflows/verify.yml) runs a single
-Ubuntu job on PRs and main pushes. [Smith](../../internal/run/ci.go) looks for
+Ubuntu job on PRs and main pushes. [Smith](../../internal/orchestrator/ci.go) looks for
 a successful job named `verify` in the attempt for the matching PR head.
-[Make](../../Makefile) is the local gate. The [snapshot](../../internal/run/baseline.go)
+[Make](../../Makefile) is the local gate. The [snapshot](../../internal/sandbox/worktree/baseline.go)
 copies the Makefile and installed tools, not arbitrary dependencies of the Makefile.
 
 Read-only GitHub checks on 2026-12-21 returned a private repository, unprotected
