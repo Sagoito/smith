@@ -30,7 +30,7 @@ by [TestArchitecture](../architecture_test.go) during ordinary Go tests.
 
 Destroy restores the checkout and discards temporary trusted inputs. The
 candidate stays on disk. The verification database belongs to the worktree
-driver because it supplies govulncheck. Run history remains in report.json.
+driver because it supplies govulncheck. The session journal owns run history and exports report.json for CLI compatibility.
 
 The [host client](../internal/host/) handles authenticated pushes and gh
 requests. Only that client adds GitHub configuration paths to the filtered
@@ -246,3 +246,34 @@ validating Go events the host extracts output from failing named tests
 for the private diagnostic. Raw bounded output remains the fallback if
 no failure message can be attributed. The original decision still comes
 from the event stream and the independent review gates still apply.
+
+### Durable daemon runs
+
+[014](../specs/014-durable-daemon/spec.md) gives each accepted HTTP request
+a private SQLite database outside the candidate. A pure Go SQLite driver
+keeps CGO-disabled distribution builds possible. The only application table
+is session_events. A single insert allocates the next per-session sequence
+and commits its payload. The trigger and subsequent state snapshots record
+the resolved models, deadline, baseline, attempts, results and evidence.
+Intent and bounded output events capture work between checkpoints.
+GetEvents uses an exclusive sequence cursor and limits pages to 1–1000 rows.
+
+The daemon owns the HTTP socket. Each host worker owns its process working
+directory and an exclusive run lock. On startup the daemon discovers running
+sessions for this checkout. Wake loads the newest checkpoint, checks for a
+durable stop and validates the checkout, instructions and base. Interrupted
+edits consume an attempt. A committed implementation can proceed directly
+to fresh checks. Recovery checks the fingerprint before accepting a saved
+review or continuing CI. Uncertain external writes require inspection.
+
+Stop is independent of the worker lock. The journal rejects new intents
+after stop and reports the session as interrupted even if the worker has
+exited. The worker polls for cancellation every 20 ms and propagates it to
+the active process group. A stale JSON export cannot override the journal.
+
+The host reads GitHub issue context before assessment. Agent and sandbox
+processes inherit only allowlisted environment variables. Daemon verification
+materializes base Git blobs plus fingerprinted, policy-checked edits.
+The reviewer gets the base revision's common instructions, reviewer role
+and skills. Draft delivery retains the existing CI and evidence gates.
+The daemon never requests readiness or merge.

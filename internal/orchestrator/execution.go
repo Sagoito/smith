@@ -43,9 +43,15 @@ func (r *run) replayTests(ctx context.Context, n int, hash, pkg string, names []
 		}
 
 		check := session.Check{ID: fmt.Sprintf("%d-%s", n, run.label), Attempt: n, Fingerprint: hash, Command: "go " + strings.Join(args, " "), Exit: -1}
+		if err := r.Record("intent", check); err != nil {
+			return "", err
+		}
 		start := time.Now()
 		events, err := run.execute(ctx, views, args, &check)
 		check.Elapsed = time.Since(start)
+		if logErr := r.Record("output", check); logErr != nil {
+			return "", logErr
+		}
 		if err == nil {
 			if run.added {
 				err = events.added(names, !run.production, check.Exit)

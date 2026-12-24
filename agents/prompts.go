@@ -53,3 +53,17 @@ func Version() string {
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
+
+// ReviewFromBase resolves the rules at the pinned intake revision. Unattended
+// review fails closed if any component of the trusted prompt is unavailable.
+func ReviewFromBase(input string, read func(string) ([]byte, error)) (string, error) {
+	var parts []string
+	for _, path := range []string{"agents/common.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
+		b, err := read(path)
+		if err != nil || len(strings.TrimSpace(string(b))) == 0 {
+			return "", fmt.Errorf("missing base review rules in %s", path)
+		}
+		parts = append(parts, string(b))
+	}
+	return strings.Join(append(parts, "## Input", input), "\n"), nil
+}

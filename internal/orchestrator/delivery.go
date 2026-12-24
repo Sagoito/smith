@@ -12,6 +12,9 @@ const repo = session.Repository
 // deliver returns a diagnostic only when a fresh implementation and review
 // can still fit in both budgets. Reruns consume a cycle without an edit.
 func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
+	if r.blockPolicy("") {
+		return "", nil
+	}
 	d := r.Delivery
 	r.LastStage = "delivery"
 	r.Outcome, r.Reason = "running", "waiting for delivery"
@@ -37,8 +40,13 @@ func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	next := session.Cycle{Commit: sha, Attempt: 1, Result: "reserved"}
-	for {
+	return r.cycle(ctx, session.Cycle{Commit: sha, Attempt: 1, Result: "reserved"}, previous, canRepair)
+}
+
+func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, canRepair bool) (string, error) {
+	d := r.Delivery
+	sha := next.Commit
+	if next.Result == "reserved" {
 		d.Cycles = append(d.Cycles, next)
 		if err := r.Save(); err != nil {
 			return "", err
@@ -61,31 +69,32 @@ func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
 		if err := r.Save(); err != nil {
 			return "", err
 		}
-		if err := r.wait(ctx, c); err != nil {
-			return "", err
-		}
-		if c.Result == "success" {
-			return "", r.ready(ctx, *c)
-		}
-		if len(d.Cycles) >= 2 {
-			return "", fmt.Errorf("required Verify workflow failed after two CI cycles")
-		}
-		diagnostic, err := r.failure(ctx, *c)
-		if err != nil {
-			return "", err
-		}
-		if _, err := r.draft(ctx, sha); err != nil {
-			return "", err
-		}
-		if diagnostic != "" {
-			if !canRepair {
-				return "", fmt.Errorf("CI repair would exceed three corrections")
-			}
-			return diagnostic, nil
-		}
-		if status, err := r.status(ctx, c); err != nil || status != "failure" {
-			return "", fmt.Errorf("cannot reconfirm failed attempt")
-		}
-		next = session.Cycle{Commit: sha, RunID: c.RunID, Attempt: 2, Result: "reserved"}
 	}
+	c := &d.Cycles[len(d.Cycles)-1]
+	if err := r.wait(ctx, c); err != nil {
+		return "", err
+	}
+	if c.Result == "success" {
+		return "", r.ready(ctx, *c)
+	}
+	if len(d.Cycles) >= 2 {
+		return "", fmt.Errorf("required Verify workflow failed after two CI cycles")
+	}
+	diagnostic, err := r.failure(ctx, *c)
+	if err != nil {
+		return "", err
+	}
+	if _, err := r.draft(ctx, sha); err != nil {
+		return "", err
+	}
+	if diagnostic != "" {
+		if !canRepair {
+			return "", fmt.Errorf("CI repair would exceed three corrections")
+		}
+		return diagnostic, nil
+	}
+	if status, err := r.status(ctx, c); err != nil || status != "failure" {
+		return "", fmt.Errorf("cannot reconfirm failed attempt")
+	}
+	return r.cycle(ctx, session.Cycle{Commit: sha, RunID: c.RunID, Attempt: 2, Result: "reserved"}, "", canRepair)
 }

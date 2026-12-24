@@ -17,7 +17,7 @@ func TestTools(t *testing.T) {
 	}
 	write("Makefile", "verify:\n\ttrue")
 	write(".smith/bin/tool", "original")
-	b, err := snapshot(t.Context(), t.TempDir())
+	b, err := snapshot(t.Context(), t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestVerifySnapshot(t *testing.T) {
 	if err := os.WriteFile("Makefile", makefile, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := snapshot(t.Context(), t.TempDir()); err == nil {
+	if _, err := snapshot(t.Context(), t.TempDir(), ""); err == nil {
 		t.Fatal("snapshot accepted missing check tools")
 	}
 	if err := os.MkdirAll(".smith/bin", 0700); err != nil {
@@ -47,7 +47,7 @@ func TestVerifySnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	b, err := snapshot(t.Context(), t.TempDir())
+	b, err := snapshot(t.Context(), t.TempDir(), "")
 	if err != nil || !b.intact() {
 		t.Fatalf("snapshot failed integrity check, err = %v", err)
 	}

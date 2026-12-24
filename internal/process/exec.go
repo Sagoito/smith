@@ -34,6 +34,11 @@ func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...s
 		"PATH=" + filepath.Join(goRoot, "bin") + ":" + os.Getenv("PATH"),
 		"XDG_CACHE_HOME=" + scratch,
 	}
+	// Sandbox HOME is disposable. Keep the preloaded Go module cache
+	// visible for offline builds without exposing host configuration.
+	if os.Getenv("GOMODCACHE") == "" && os.Getenv("GOPATH") == "" && os.Getenv("HOME") != "" {
+		env = append(env, "GOMODCACHE="+filepath.Join(os.Getenv("HOME"), "go", "pkg", "mod"))
+	}
 	out, err := execute(ctx, dir, nil, env, "codex", append(command, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

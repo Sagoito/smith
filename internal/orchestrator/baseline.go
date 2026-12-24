@@ -14,7 +14,7 @@ func policyFile(file string) bool {
 	switch name {
 	case "CHANGELOG.md", "version.txt", ".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json":
 		return true
-	case "Makefile", "GNUmakefile", "makefile", "go.mod", "go.sum", "go.work", ".gitignore", "AGENTS.md":
+	case "architecture_test.go", "Makefile", "GNUmakefile", "makefile", "go.mod", "go.sum", "go.work", ".gitignore", "AGENTS.md":
 		return true
 	}
 	for _, root := range []string{"agents/", "skills/", ".agents/", ".codex/", "internal/codex/schemas/"} {
