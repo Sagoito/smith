@@ -1,4 +1,4 @@
-"""GitHub release operations for a verified private main push only."""
+"""GitHub release operations for a verified public main push only."""
 import hashlib
 import json
 import os
@@ -33,7 +33,9 @@ def api(path, method="GET", data=None):
 
 
 def current(sha):
-    require(api("")["private"], "Repository must remain private")
+    repo = api("")
+    require(repo.get("full_name") == "Sagoito/smith" and repo.get("visibility") == "public",
+            "Expected the public Sagoito/smith repository")
     require(api("/git/ref/heads/main")["object"]["sha"] == sha, "Stale push")
 
 
