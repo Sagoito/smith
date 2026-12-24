@@ -172,7 +172,7 @@ review regression and the limits of scripted tests.
 
 ## Deliver a story
 
-Use a clean checkout of current `main` with the private HTTPS origin
+Use a clean checkout of current `main` with the public HTTPS origin
 `https://github.com/Sagoito/smith.git`. The local demo above removes its
 origin, so use a separate clone. Install the verification tools, authenticate
 Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
@@ -186,6 +186,11 @@ gh auth status
 smith run --deliver /path/to/story.md
 smith show "$id"
 ```
+
+Delivery publishes the patch, branch and review evidence to the public
+`Sagoito/smith` repository. Submit only changes intended for public review.
+Smith checks the repository, fork status and main revision before model use
+and again before publication. Assumptions and diagnostics stay in the local report.
 
 This choice survives clarification. After local approval Smith pushes a new
 `codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized

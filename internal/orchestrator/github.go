@@ -17,6 +17,12 @@ const (
 // api uses the host's gh login. Never copy CLI stderr, headers or raw
 // responses to the run report or an agent prompt.
 func (r *run) api(ctx context.Context, method, path string, body, into any) error {
+	// Recheck after CI waits and before each public GitHub write.
+	if method != "GET" {
+		if err := r.target(ctx); err != nil {
+			return err
+		}
+	}
 	args := []string{"api", "--hostname", "github.com", "--method", method, path}
 	var input string
 	if body != nil {
@@ -51,14 +57,15 @@ func (r *run) target(ctx context.Context) error {
 		}
 	}
 	var metadata struct {
-		Name    string `json:"full_name"`
-		Private bool
+		Name       string `json:"full_name"`
+		Visibility string
+		Fork       *bool
 	}
 	if err := r.api(ctx, "GET", repositoryAPI, nil, &metadata); err != nil {
 		return err
 	}
-	if metadata.Name != repo || !metadata.Private {
-		return fmt.Errorf("expected private repository %s", repo)
+	if metadata.Name != repo || metadata.Visibility != "public" || metadata.Fork == nil || *metadata.Fork {
+		return fmt.Errorf("expected public, non-fork repository %s", repo)
 	}
 	var ref struct{ Object struct{ SHA string } }
 	if err := r.api(ctx, "GET", repositoryAPI+"/git/ref/heads/main", nil, &ref); err != nil {
@@ -97,7 +104,7 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 			"base":  "main",
 			"head":  d.Branch,
 			"draft": true,
-			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes." + r.assumptions(),
+			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes.",
 		}
 		if err := r.api(ctx, "POST", repositoryAPI+"/pulls", body, &p); err != nil {
 			return "", err
@@ -151,8 +158,10 @@ func (r *run) ready(ctx context.Context, c session.Cycle) error {
 	if comment.ID <= 0 {
 		return fmt.Errorf("cannot confirm evidence comment, inspect the draft")
 	}
-	if err := r.target(ctx); err != nil {
-		return err
+	if r.Unattended {
+		if err := r.target(ctx); err != nil {
+			return err
+		}
 	}
 	if status, err := r.status(ctx, &c); err != nil || status != "success" {
 		return fmt.Errorf("cannot reconfirm successful CI")

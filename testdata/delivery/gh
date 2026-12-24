@@ -15,7 +15,14 @@ base=$(git rev-parse HEAD)
 case "$6" in
   repos/Sagoito/smith)
     [ "$mode" != auth ] || exit 1
-    echo '{"full_name":"Sagoito/smith","private":true}'
+    if [ "$mode" = visibilityChange ] && [ -f "$HOME/initial" ]; then mode=private; fi
+    case "$mode" in
+      fork) echo '{"full_name":"Sagoito/smith","visibility":"public","fork":true}' ;;
+      missingmeta) echo '{"full_name":"Sagoito/smith","visibility":"public"}' ;;
+      otherrepo) echo '{"full_name":"other/smith","visibility":"public","fork":false}' ;;
+      private) echo '{"full_name":"Sagoito/smith","visibility":"private","fork":false}' ;;
+      *) echo '{"full_name":"Sagoito/smith","visibility":"public","fork":false}' ;;
+    esac
     exit ;;
   */git/ref/heads/main)
     [ "$mode" != moved ] || base=stale

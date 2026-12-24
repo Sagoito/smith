@@ -75,7 +75,7 @@ case $(wc -l < "$HOME/calls" | tr -d ' ') in
  3) grep -q "pinned reviewer" "$HOME/input";echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
  *) exit 1;;
 esac
-echo '{"decision":"actionable","summary":"Assumptions: use Go","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
+echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/log","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
 `)
 	t.Setenv("HOME", home)
 	t.Setenv("FAKE_LOG", filepath.Join(home, "crashed"))
@@ -125,6 +125,24 @@ echo '{"decision":"actionable","summary":"Assumptions: use Go","verification":""
 	start := func(id string) {
 		go func() { cmd := exec.CommandContext(ctx, exe, "-worker", id); cmd.Stderr = os.Stderr; done <- cmd.Run() }()
 	}
+	// Accept a job, then advance main before its worker gets a turn.
+	queued := handler(root, func(string) {})
+	rec := httptest.NewRecorder()
+	queued.ServeHTTP(rec, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","prompt":"update docs"}`)))
+	var job map[string]string
+	if rec.Code != 202 || json.Unmarshal(rec.Body.Bytes(), &job) != nil {
+		t.Fatal(rec.Body.String())
+	}
+	command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "advance")
+	start(job["session_id"])
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := session.Show(job["session_id"])
+	if err != nil || stopped.Outcome != "failed" || len(stopped.Attempts) != 0 || !strings.Contains(stopped.Reason, "unchanged") {
+		t.Fatalf("queued run used a different revision: %+v, %v", stopped, err)
+	}
+
 	h := handler(root, start)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","issue_url":"https://github.com/Sagoito/smith/issues/2"}`)))
@@ -170,8 +188,18 @@ echo '{"decision":"actionable","summary":"Assumptions: use Go","verification":""
 		t.Fatal(counts)
 	}
 	body, err := os.ReadFile(filepath.Join(home, "body"))
-	if err != nil || !strings.Contains(string(body), "Assumptions: use Go") || !strings.Contains(command("--git-dir="+remote, "log", "-1", "--format=%B", r.Delivery.Branch), "Assumptions: use Go") {
-		t.Fatal(string(body), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := os.ReadFile(filepath.Join(home, "receipt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := command("--git-dir="+remote, "log", "-1", "--format=%B", r.Delivery.Branch)
+	for _, private := range []string{"Assumptions:", "sentinel", "/private/log", "comment evidence", "Install Go first", "README.md"} {
+		if strings.Contains(string(body)+string(receipt)+message, private) {
+			t.Errorf("public metadata contains %q", private)
+		}
 	}
 	requests, err := os.ReadFile(filepath.Join(home, "requests"))
 	if err != nil || strings.Contains(string(requests), "graphql") {
@@ -191,6 +219,16 @@ func TestDaemonStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	gh, err := os.ReadFile("../../testdata/delivery/gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "gh"), gh, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "mode"), []byte("success"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	marker := filepath.Join(home, "child")
 	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(`#!/bin/sh
 sleep 30 &
@@ -204,7 +242,7 @@ wait
 	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_LOG", marker)
 	t.Chdir(repo)
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"}} {
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://github.com/Sagoito/smith.git"}, {"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"}} {
 		if err := exec.Command("git", args...).Run(); err != nil {
 			t.Fatal(err)
 		}

@@ -25,7 +25,5 @@ scope, stop and explain it in `reason` with `clarify` and a focused question.
 The operator will need to review the retained work before a new run.
 
 For an unattended daemon run, never block on input. Pick the most defensible
-default within the requested scope, document the assumption in the commit
-message and pull request description, and continue. Smith handles both writes.
-Supply a single public-safe line starting with "Assumptions: " in the summary
-for Smith to include in both. Omit private details, credentials and diagnostics.
+default for reversible choices within scope. Record assumptions in the
+private summary. Smith generates public delivery messages separately.

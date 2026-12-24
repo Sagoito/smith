@@ -38,7 +38,7 @@ func handler(root string, start func(string)) http.Handler {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
-		run, err := engine().Queue(root, req)
+		run, err := engine().Queue(r.Context(), root, req)
 		if errors.Is(err, session.ErrInput) {
 			http.Error(w, "expected "+session.Repository+" and either issue_url or prompt", http.StatusBadRequest)
 			return

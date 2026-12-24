@@ -147,7 +147,7 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 				e.Observed = "file is outside the Git change set"
 			} else {
 				e.Observed = "found " + a.want
-				e.PublicSummary = fmt.Sprintf("Literal matches in `%s` increased from %d to %d", a.path, e.Before, e.After)
+				e.PublicSummary = fmt.Sprintf("Literal matches increased from %d to %d", e.Before, e.After)
 			}
 			c := session.Check{ID: e.CheckID, Command: "read " + a.path, Attempt: n, Fingerprint: hash, Diagnostic: e.Observed}
 			if e.Outcome == "failed" {
@@ -204,7 +204,7 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 				e.Reference = probeDir + r.probeName
 				e.CheckID = fmt.Sprintf("%d-probe", n)
 				e.Observed = observed
-				e.PublicSummary = fmt.Sprintf("Base-owned check %s failed on the base and passed on the candidate", r.probeName)
+				e.PublicSummary = "Base-owned check failed on the base and passed on the candidate"
 				relevant = true
 			} else {
 				e.Outcome = "needs_review"

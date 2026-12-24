@@ -35,7 +35,7 @@ func (r *run) commit(ctx context.Context, parent string) (string, error) {
 	if err := r.Record("intent", "commit "+tree); err != nil {
 		return "", err
 	}
-	return r.Sandbox.Commit(ctx, tree, parent, r.ID+r.assumptions())
+	return r.Sandbox.Commit(ctx, tree, parent, r.ID)
 }
 
 // push uses a compare-and-swap lease. A repair must also fast-forward.
@@ -56,16 +56,4 @@ func (r *run) push(ctx context.Context, branch, sha, previous string) error {
 		return fmt.Errorf("push failed, check Git authentication and branch ownership: %w", err)
 	}
 	return nil
-}
-
-func (r *run) assumptions() string {
-	if !r.Unattended {
-		return ""
-	}
-	for line := range strings.Lines(r.Summary) {
-		if strings.HasPrefix(line, "Assumptions: ") {
-			return "\n\n" + strings.TrimSpace(line)
-		}
-	}
-	return ""
 }
