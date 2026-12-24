@@ -18,6 +18,7 @@ func TestAddedTests(t *testing.T) {
 	}{
 		{"file", "", header + extra, []string{"TestExtra"}},
 		{"file observation", "", header + "import \"os\"\nfunc TestFile(t *testing.T) { _, _ = os.ReadFile(\"README.md\") }\n", []string{"TestFile"}},
+		{"filepath observation", "", header + "import \"path/filepath\"\nfunc TestPath(t *testing.T) { t.Log(filepath.Join(t.TempDir(), \"file\")) }\n", []string{"TestPath"}},
 		{"insert", base, header + extra + "\n" + old, []string{"TestExtra"}},
 		{"append", base, base + "\n" + extra, []string{"TestExtra"}},
 		{"multiple", "", header + old + extra, []string{"TestOld", "TestExtra"}},

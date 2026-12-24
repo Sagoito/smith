@@ -115,7 +115,7 @@ func testImports(file *ast.File, newFile bool) bool {
 		switch imp.Path.Value {
 		case `"testing"`:
 			testing = true
-		case `"bytes"`, `"fmt"`, `"os"`, `"path"`, `"strings"`:
+		case `"bytes"`, `"fmt"`, `"os"`, `"path/filepath"`, `"strings"`:
 		default:
 			if newFile {
 				return false
