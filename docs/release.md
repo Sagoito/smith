@@ -10,7 +10,7 @@ bash scripts/package.sh snapshot
 
 Snapshot mode skips publication and does not require a Git tag or release
 credentials. `--clean` removes previous output from the ignored `dist/`
-directory. A private release uses the same build and archive configuration,
+directory. A public release uses the same build and archive configuration,
 with a `v`-prefixed semantic version tag in place of the snapshot version.
 
 ## Check the release files
@@ -79,7 +79,7 @@ NODE_PATH="$tools/node_modules" node testdata/release/history.cjs
 
 ## Activation requires an owner decision
 
-Publication is disabled by default. Keep the repository private. Review branch
+Only the public `Sagoito/smith` repository can publish. Review branch
 protection and require trusted changes to the workflow, release scripts and
 manifest. Without protection a direct writer can bypass the review convention.
 The built-in token needs permission to create PRs. The repository setting
@@ -98,9 +98,9 @@ workflow is required.
    proposal should be 0.1.0. Only the changelog and root manifest may change.
    A human merges it. Keep main still until the push workflow finishes.
 3. The read-only package job builds the verified SHA using a local tag.
-   The publisher checks the private repository, main tip, human merge, tag,
-   notes and remote asset digests. It publishes the release within the
-   private repository only after all five uploads match. It adds
+   The publisher checks the public repository, main tip, human merge, tag,
+   notes and remote asset digests. It publishes the release
+   only after all five uploads match. It adds
    `autorelease: tagged` and removes `autorelease: pending`.
 
 ## Recover a stopped run
@@ -118,9 +118,9 @@ is annotated or points elsewhere, or any asset, note or identity conflicts.
 Preserve the draft and have the owner inspect it. Never move a tag, replace
 an upload, delete a draft or clear a pending label just to unblock a retry.
 
-## Private download check
+## Public download check
 
-After a human-approved release, use an authenticated read-only checkout.
+After a human-approved release, use a read-only checkout.
 Set `tag` to the reviewed version and `sha` to the full verified merge commit.
 
 ```sh

@@ -109,7 +109,7 @@ jobs:
     needs: verify
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.repository == 'Sagoito/smith' && github.event.repository.private &&
+      github.repository == 'Sagoito/smith' && github.event.repository.visibility == 'public' &&
       vars.RELEASE_ENABLED == 'true' && needs.verify.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5

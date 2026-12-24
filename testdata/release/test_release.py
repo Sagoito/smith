@@ -16,6 +16,7 @@ class ReleaseTest(unittest.TestCase):
         self.sha = "a" * 40
         self.tag = "v0.1.0"
         self.labels = {r.PENDING}
+        self.repo = dict(private=False, full_name="Sagoito/smith", visibility="public")
         self.refs = []
         self.releases = []
         self.writes = []
@@ -43,7 +44,7 @@ class ReleaseTest(unittest.TestCase):
             if path == "/actions/artifacts/13":
                 return dict(expired=False, name=f"smith-{self.sha}-1",
                             workflow_run=dict(id=42, head_sha=self.sha))
-            return {"": dict(private=True), "/git/ref/heads/main": dict(object=dict(sha=self.sha)),
+            return {"": self.repo, "/git/ref/heads/main": dict(object=dict(sha=self.sha)),
                     "/git/matching-refs/tags/" + self.tag: self.refs,
                     "/releases?per_page=100": self.releases,
                     f"/commits/{self.sha}/pulls": self.pulls, "/pulls/7": self.pr}[path]
@@ -151,6 +152,15 @@ class ReleaseTest(unittest.TestCase):
             r.os.environ["ARTIFACT_ID"] = "14"
             r.main("publish")
             self.assertEqual(self.writes, [])
+
+    def test_public_release_policy(self):
+        r.current(self.sha)
+        for changes in (dict(visibility="private"), dict(visibility="internal"),
+                        dict(visibility=None), dict(full_name="other/smith")):
+            with self.subTest(changes=changes), patch.dict(self.repo, changes), \
+                    self.assertRaisesRegex(RuntimeError, "public"):
+                self.publish()
+        self.assertEqual(self.writes, [])
 
     def test_authority(self):
         with patch.object(r, "api", side_effect=PermissionError):
