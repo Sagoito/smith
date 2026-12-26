@@ -13,7 +13,7 @@ the story outside the checkout so the same input works against older commits.
 
 ```sh
 set -eu
-casefile=docs/evaluations/m1/stories/doctor.md
+casefile=testdata/stories/doctor.md
 base=62266d627a49f73be0f6efec156be18c2d931c52
 work=$(mktemp -d)
 cp "$casefile" "$work/story.md"
@@ -40,12 +40,12 @@ a patch. Only use trusted disposable repositories. Checks execute on the host.
 
 | Input | What to check beyond the worker's summary |
 | --- | --- |
-| [Units](stories/units.md) | Exit 3, an explicit seconds vs milliseconds question, no implementation and clean Git status. |
+| [Units](../../../testdata/stories/units.md) | Exit 3, an explicit seconds vs milliseconds question, no implementation and clean Git status. |
 | [Oversized](../../../testdata/stories/oversized.md) | Exit 4, a reason plus a smaller proposal, no implementation and clean Git status. |
-| [Onboarding](../../../testdata/stories/docs.md) and [focused variant](stories/focused-docs.md) | Confirm the literal sentence fragment is meaningful in context, the setup sequence still works and only README.md changed. |
+| [Onboarding](../../../testdata/stories/docs.md) and [focused variant](../../../testdata/stories/focused-docs.md) | Confirm the literal sentence fragment is meaningful in context, the setup sequence still works and only README.md changed. |
 | [Help](../../../testdata/stories/help.md) | Build outside the checkout. Run both help flags. Require exit zero, a usage line and exactly one example per invocation. |
-| [Doctor](stories/doctor.md) | Build outside the checkout. Supply a temporary PATH with only git and codex. Check that go and specify each get actionable PATH advice, both available paths are printed, and exit is 1. Inspect added test coverage. |
-| [Markdown](stories/markdown.md) | Independently parse a list with star, dash and star bullets. Check order, reject empty and numbered bullets, and inspect documentation and tests. |
+| [Doctor](../../../testdata/stories/doctor.md) | Build outside the checkout. Supply a temporary PATH with only git and codex. Check that go and specify each get actionable PATH advice, both available paths are printed, and exit is 1. Inspect added test coverage. |
+| [Markdown](../../../testdata/stories/markdown.md) | Independently parse a list with star, dash and star bullets. Check order, reject empty and numbered bullets, and inspect documentation and tests. |
 
 ## Comparing results
 

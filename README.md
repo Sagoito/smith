@@ -126,7 +126,7 @@ EOF or Ctrl-C at the question leaves the run paused. With piped input, use
 with the run ID printed by Smith.
 
 ```sh
-"$demo/smith" run --headless docs/evaluations/m1/stories/units.md
+"$demo/smith" run --headless testdata/stories/units.md
 id=REPLACE_WITH_PRINTED_RUN_ID
 "$demo/smith" show "$id"
 "$demo/smith" resume "$id" --question 1 --answer milliseconds
