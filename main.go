@@ -37,7 +37,11 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 			path, err := lookup(name)
 			if err != nil {
 				path = "missing"
-				status = 1
+				if name == "specify" {
+					path = "missing (optional)"
+				} else {
+					status = 1
+				}
 			}
 			if _, err := fmt.Fprintf(out, "%s: %s\n", name, path); err != nil {
 				return 1

@@ -7,21 +7,35 @@ import (
 )
 
 func TestDoctor(t *testing.T) {
-	for _, missing := range []string{"", "specify"} {
-		var out strings.Builder
-		code := run([]string{"doctor"}, &out, func(name string) (string, error) {
-			if name == missing {
-				return "", exec.ErrNotFound
+	for _, tt := range []struct {
+		name        string
+		missing     string
+		wantExit    int
+		wantMessage string
+	}{
+		{"all installed", "", 0, "specify: /bin/specify"},
+		{"optional tool missing", "specify", 0, "specify: missing (optional)"},
+		{"git missing", "git", 1, "git: missing"},
+		{"go missing", "go", 1, "go: missing"},
+		{"codex missing", "codex", 1, "codex: missing"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			code := run([]string{"doctor"}, &out, func(name string) (string, error) {
+				if name == tt.missing {
+					return "", exec.ErrNotFound
+				}
+				return "/bin/" + name, nil
+			})
+			if code != tt.wantExit || !strings.Contains(out.String(), tt.wantMessage+"\n") {
+				t.Fatalf("doctor returned %d and %q, want exit %d and line %q", code, out.String(), tt.wantExit, tt.wantMessage)
 			}
-			return "/bin/" + name, nil
+			for _, name := range []string{"git", "go", "specify", "codex"} {
+				if name != tt.missing && !strings.Contains(out.String(), name+": /bin/"+name+"\n") {
+					t.Errorf("doctor did not report path for %s: %q", name, out.String())
+				}
+			}
 		})
-		want := 0
-		if missing != "" {
-			want = 1
-		}
-		if code != want || !strings.Contains(out.String(), "codex: /bin/codex") || (missing != "" && !strings.Contains(out.String(), "specify: missing")) {
-			t.Fatalf("missing %q got %d and %q", missing, code, out.String())
-		}
 	}
 }
 
