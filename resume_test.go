@@ -119,7 +119,7 @@ func TestResume(t *testing.T) {
 	})
 	t.Run("units", func(t *testing.T) {
 		f := setup(t, "units resolved second-edit reject", literal)
-		f.story, _ = filepath.Abs("docs/evaluations/m1/stories/units.md")
+		f.story, _ = filepath.Abs("testdata/stories/units.md")
 		f.invoke(t, 3, "", "run", "--headless", f.story)
 		f.invoke(t, 1, "", "resume", f.id, "--answer", "seconds")
 		if f.load(t).Outcome != "needs_review" || string(read(t, filepath.Join(f.load(t).Candidate, "README.md"))) != "seconds" || string(read(t, filepath.Join(f.repo, "README.md"))) != "initial" {

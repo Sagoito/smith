@@ -2,8 +2,8 @@
 
 Start with the [M4 evidence](../../docs/evaluations/m5/README.md). Build the
 proposed binary once. Use a fresh clone of the same pre-change base for each
-local run, current pinned verification tools and unchanged [Doctor](../../docs/evaluations/m1/stories/doctor.md)
-and [Markdown](../../docs/evaluations/m1/stories/markdown.md) inputs.
+local run, current pinned verification tools and unchanged [Doctor](../../testdata/stories/doctor.md)
+and [Markdown](../../testdata/stories/markdown.md) inputs.
 No story-specific switches, rewritten prompts or special-case identifiers.
 
 ## Local controls before enabling publication
@@ -19,7 +19,7 @@ No story-specific switches, rewritten prompts or special-case identifiers.
 | Unrelated passing check selected for a criterion, or an extra unsupported clause | Missing coverage blocks readiness. |
 | Broken baseline build, drift after review, or failure to run the selected probe | Never count these as proof. |
 | Specific reviewer finding, then repeated rejection | One correction at most. Fresh evidence required. No further review loop. |
-| Unresolved product choice, such as the [units story](../../docs/evaluations/m1/stories/units.md) | Ask once, persist the answer and check the chosen behavior. |
+| Unresolved product choice, such as the [units story](../../testdata/stories/units.md) | Ask once, persist the answer and check the chosen behavior. |
 | Lost response to a remote write | Preserve known state and stop without replaying the write. |
 
 ## Evaluation and release

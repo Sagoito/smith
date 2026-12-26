@@ -15,7 +15,7 @@ import (
 // TestDisplayReview spends one live review call on a storage-only change.
 // It is deliberately excluded from the deterministic verification suite.
 func TestDisplayReview(t *testing.T) {
-	story, err := os.ReadFile("../../docs/evaluations/m1/stories/units.md")
+	story, err := os.ReadFile("../../testdata/stories/units.md")
 	if err != nil {
 		t.Fatal(err)
 	}

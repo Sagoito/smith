@@ -20,7 +20,7 @@ class ProbeTest(unittest.TestCase):
             self.assertTrue(result.stdout.strip())
             if expected == 0:
                 story = ("specs/007-feature-handoff/story.md" if name == "show_active_ms"
-                         else "docs/evaluations/m1/stories/doctor.md")
+                         else "testdata/stories/doctor.md")
                 criteria = [line[2:] for line in Path(story).read_text().splitlines() if line.startswith("- ")]
                 version, *pairs = json.loads(result.stdout)
                 self.assertEqual(version, "smith_v1")

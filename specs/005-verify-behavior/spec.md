@@ -8,7 +8,7 @@ For supported changes Smith owns the work until a human can review the PR.
 
 ### US1 · Verify an outcome without rewriting the story (P1)
 
-Given the original [Doctor story](../../docs/evaluations/m1/stories/doctor.md),
+Given the original [Doctor story](../../testdata/stories/doctor.md),
 Smith checks missing tools, useful guidance, continued reporting, resolved paths
 and exit status. It demonstrates the missing guidance before the change and
 correct behavior afterwards. If a patch prints the right words but silently
@@ -16,7 +16,7 @@ stops after the first missing tool, it must never reach review as ready.
 
 ### US2 · Add regression coverage without a manual checkpoint (P1)
 
-Given the original [Markdown story](../../docs/evaluations/m1/stories/markdown.md),
+Given the original [Markdown story](../../testdata/stories/markdown.md),
 Smith applies either marker to each item, including all-asterisk lists, unless
 a contrary requirement needs clarification. It demonstrates both mixed orders,
 preserves existing valid inputs, rejects

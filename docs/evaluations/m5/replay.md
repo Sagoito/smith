@@ -31,7 +31,7 @@ case "$story" in
   markdown) file=internal/run/story.go; probe=internal/run/independent_test.go; set -- "$file" "$probe" ;;
   *) exit 2 ;;
 esac
-cp "docs/evaluations/m5/testdata/${story}/probe_test.go" "$d/repo/$probe"
+cp "testdata/replay/${story}/probe_test.go" "$d/repo/$probe"
 mkdir "$d/cache"
 export GOCACHE="$d/cache"
 cd "$d/repo"
