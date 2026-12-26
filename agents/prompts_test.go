@@ -38,7 +38,7 @@ func TestStageInputs(t *testing.T) {
 func TestUnattendedEngineer(t *testing.T) {
 	for _, diagnostic := range []string{"", "retry"} {
 		prompt := Implement("unattended daemon run", diagnostic)
-		for _, want := range []string{"never block on input", "most defensible", "private summary", "public delivery messages separately"} {
+		for _, want := range []string{"Never block on input", "reversible decisions", "private summary", "start a new run"} {
 			if !strings.Contains(prompt, want) {
 				t.Fatal(want)
 			}

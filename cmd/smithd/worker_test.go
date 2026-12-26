@@ -65,14 +65,26 @@ if [ "$1" = sandbox ];then
  exec "$@"
 fi
 cat > "$HOME/input"
+if grep -q 'Select the retention period' "$HOME/input"; then
+ grep -q 'Unattended daemon run' "$HOME/input"
+ grep -q 'exit without waiting for input' "$HOME/input"
+ while [ "$1" != -o ];do shift;done
+ echo '{"decision":"clarify","summary":"","verification":"","question":"What retention period?","reason":"Retention is unspecified","proposal":""}' > "$2"
+ exit
+fi
 grep -q 'comment evidence' "$HOME/input"
 grep -q 'baseline' "$HOME/input"
 while [ "$1" != -o ];do shift;done
 echo call >> "$HOME/calls"
 case $(wc -l < "$HOME/calls" | tr -d ' ') in
  1) ;;
- 2) grep -q 'never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
- 3) grep -q "pinned reviewer" "$HOME/input";echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
+ 2) grep -q 'Never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
+ 3)
+  for file in agents/common.md agents/reviewer/instructions.md skills/behavioral-verification/SKILL.md skills/code-review/SKILL.md; do
+   grep -Fq "base rules: $file" "$HOME/input"
+  done
+  if grep -Fq 'base rules: agents/engineer/instructions.md' "$HOME/input"; then exit 1; fi
+  echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
  *) exit 1;;
 esac
 echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/log","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
@@ -103,11 +115,11 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		}
 		return string(b)
 	}
-	for _, file := range []string{"agents/common.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
+	for _, file := range []string{"agents/common.md", "agents/engineer/instructions.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
 		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 			t.Fatal(err)
 		}
-		write(file, "pinned reviewer")
+		write(file, "base rules: "+file)
 	}
 	write("README.md", "baseline")
 	write("Makefile", "verify:\n\t@grep -q 'Install Go first' README.md\n")
@@ -145,6 +157,25 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 
 	h := handler(root, start)
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","prompt":"Select the retention period"}`)))
+	var ambiguous map[string]string
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &ambiguous) != nil {
+		t.Fatal(w.Body.String())
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	paused, err := session.Show(ambiguous["session_id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paused.Outcome != "needs_review" || !strings.Contains(paused.Reason, "What retention period?") ||
+		len(paused.Attempts) != 1 || paused.Attempts[0].Stage != "assessment" ||
+		paused.Candidate != "" || paused.Delivery == nil || len(paused.Delivery.Cycles) != 0 {
+		t.Fatalf("ambiguous request proceeded past assessment: %+v", paused)
+	}
+
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","issue_url":"https://github.com/Sagoito/smith/issues/2"}`)))
 	var resp map[string]string
 	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &resp) != nil {
