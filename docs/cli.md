@@ -1,0 +1,148 @@
+# Local CLI
+
+From the repository root, run `make doctor` to inspect PATH for Go, Git, Codex
+and optional Spec Kit. The check does not authenticate, start a model or change a repository.
+For contributor setup see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+Use `smith version` to identify a running binary when reporting a problem.
+A plain local build prints `smith dev (unknown)`. To embed release and commit
+identifiers, build with linker flags, for example:
+
+```sh
+go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
+./smith version
+```
+
+This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
+
+## Run a story
+
+Start at the root of a trusted Smith checkout on macOS or Linux. Install Git,
+Make, Python 3, the Go version in [go.mod](../go.mod) and Codex CLI. Run
+`make doctor` to check PATH. Smith can run a story without `specify`.
+Use an authenticated Codex CLI with sandbox support. A live run consumes
+model usage. Build the runner outside the target checkout, use a fresh clone
+and keep your story file outside the clone or committed. The clone needs its
+own verification tools.
+
+```sh
+demo=$(mktemp -d) || exit 1
+git clone --no-local . "$demo/repo" || exit 1
+cd "$demo/repo" || exit 1
+git remote remove origin || exit 1
+go mod download || exit 1
+go build -o "$demo/smith" . || exit 1
+make tools || exit 1
+"$demo/smith" run testdata/stories/help.md
+```
+
+Write a short description, a `## Acceptance criteria` heading and one dash
+bullet per criterion. See [help](../testdata/stories/help.md) and
+[documentation](../testdata/stories/docs.md). The pilot checks the two help
+assertions and literal file requirements like `README.md contains "Install Go first".`
+Criteria outside these forms need human review. Changes to tests, verification
+or policy also trigger review. Inspect the retained checkout in every case.
+
+Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
+A separate read-only reviewer defaults to the implementation model. Use
+`SMITH_MODEL` for all stages or set `SMITH_ASSESS_MODEL`,
+`SMITH_IMPLEMENT_MODEL` and `SMITH_REVIEW_MODEL` individually. Up to three
+implementation corrections, fresh reviews and delivery share 30 minutes of
+active time. Waiting for clarification pauses the clock.
+Spec Kit supports development. It is not invoked during a run.
+
+| Exit | Result |
+| --- | --- |
+| 0 | Local approval and, when requested, a PR ready for review |
+| 1 | Failed or needs review. Inspect the reason and next action |
+| 2 | Invalid input |
+| 3 | Clarification needed. Answer the pending question with `smith resume` |
+| 4 | Scope declined. Consider the smaller proposal |
+| 124 / 130 | Deadline reached / interrupted |
+
+Each started run prints a private JSON report path under the user configuration
+directory in `smith/runs/<id>/`. Elapsed durations are in nanoseconds. Token
+counts depend on provider events. Unavailable costs are null. Reports can include
+local paths and check diagnostics. Smith also saves the original story and
+clarification history there. Keep reports private.
+
+## Exercise the built CLI
+
+Smith can run a project-owned behavioral check before editing and on each
+candidate. The assessor can select one matching Python file from the base
+commit's `testdata/smith/` directory. The host builds the root Go CLI and
+runs the original script in the verification sandbox. A mismatch goes back
+to the engineer within the existing correction budget. A broken check or a
+check already passing on the base stops the run. No selection skips this
+extra check.
+
+The [display check](../testdata/smith/show_active_ms.py) exercises saved reports
+and looks for changes to a neighboring command. The [historical Doctor check](../testdata/smith/doctor_missing_path.py)
+exercises the original four-tool requirement. See the [probe contract](../specs/008-behavior-probes/contracts/probe.md)
+before adding a check. Only enable reviewed scripts in trusted projects.
+
+Inspect the private report's Checks. Attempt zero describes the base.
+Subsequent checks identify the candidate by fingerprint. A passing check can supply
+[structured observations](../specs/009-criterion-evidence/contracts/observations.md)
+for exact, unique story criteria. Plain text provides diagnostics only.
+Uncovered criteria and changes to tests still require human review.
+When Smith recognizes [new Go tests](../specs/010-test-additions/spec.md),
+the review reason names them. When all criteria have evidence and the
+additions are in one package, Smith also [replays tests](../specs/011-test-execution/spec.md)
+in disposable source directories. The private checks compare the original
+suite before and after production edits, then run the added tests against
+both versions. Inspect the base failure to distinguish a regression from
+a setup error. Inconclusive results stay in human review.
+
+## Answer a question
+
+On a terminal Smith asks directly. Type an answer to continue. Blank input,
+EOF or Ctrl-C at the question leaves the run paused. With piped input, use
+`--interactive` to opt in. For unattended work use the following commands
+with the run ID printed by Smith.
+
+```sh
+"$demo/smith" run --headless testdata/stories/units.md
+id=REPLACE_WITH_PRINTED_RUN_ID
+"$demo/smith" show "$id"
+"$demo/smith" resume "$id" --question 1 --answer milliseconds
+```
+
+Use `resume "$id"` on a terminal to avoid putting answers in shell history.
+An explicit answer never waits for more input. Use the printed question
+number for follow-ups. Smith stops for review on a repeated question or
+after three answers if another decision is needed. Time spent waiting for an answer
+does not count toward the active time limit.
+
+Return to the same clean checkout, branch and commit. Smith reuses the saved
+story and model assignments even if the source file or environment changes.
+CLI resume handles saved clarifications only. See [daemon recovery](smithd.md#run-smithd)
+and the
+[M2 rehearsal](../specs/002-clarify-resume/quickstart.md).
+
+## Inspect a candidate
+
+For an actionable story, Smith prints the retained worktree path as `Candidate:`.
+Retrieve it again with `smith show "$id"`. From the source repository, set
+`candidate` to that path and inspect both tracked and new files.
+
+```sh
+git -C "$candidate" status --short
+git -C "$candidate" diff HEAD
+```
+
+Save the edits you want to keep before cleanup. Once the candidate is clean,
+remove it with `git worktree remove "$candidate"`. Keep the private run report
+if you want the evidence and verdict. Review is tied to the checked contents.
+Further edits require fresh verification.
+
+**Trust boundary.** Use only trusted Smith projects. The worktree shares Git
+metadata with the source. Assessment and review run read-only. Implementation
+uses workspace write access. Verification requires `codex sandbox -P :workspace`
+and the installed Go toolchain. Smith downloads the vulnerability database
+before running checks so they can run without direct network access. The sandbox
+limits writes but can read files outside the worktree. Keep sensitive data
+away from the host. A missing sandbox blocks verification.
+
+See the [M3 rehearsal](../specs/003-verify-story/quickstart.md) for the live
+review regression and the limits of scripted tests.

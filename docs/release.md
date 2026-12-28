@@ -62,7 +62,7 @@ Other architectures require matching hosts or emulation for execution.
 
 ## Rehearse the workflow
 
-Use `make test` and `make verify` with Python 3 and the tools in the README.
+Use `make test` and `make verify` with Python 3 and the [contributor tools](../CONTRIBUTING.md#development-setup).
 `make release-test` isolates the offline GitHub fixtures. `make snapshot`
 runs the same additional rehearsal as the Linux CI job. Preinstall GoReleaser
 outside the Smith sandbox. No model or GitHub token is needed for these steps.

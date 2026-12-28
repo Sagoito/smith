@@ -8,7 +8,7 @@ latency can change. Keep future measurements separate and record the commit.
 
 These are live requests with usage charges or quota consumption. Start from the
 Smith repository root with an authenticated Codex CLI and the tools listed in
-the [project README](../../../README.md). Each case gets a new directory. Keep
+the [local CLI guide](../../cli.md#run-a-story). Each case gets a new directory. Keep
 the story outside the checkout so the same input works against older commits.
 
 ```sh

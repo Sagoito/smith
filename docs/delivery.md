@@ -1,0 +1,45 @@
+# Deliver a story
+
+Use a clean checkout of current `main` with the public HTTPS origin
+`https://github.com/Sagoito/smith.git`. The [local demo](cli.md#run-a-story) removes its
+origin, so use a separate clone. Follow the [CLI prerequisites](cli.md#run-a-story)
+and run `go mod download` and `make tools` in the delivery checkout. Authenticate
+Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
+The host needs permission to push branches, manage and comment on PRs,
+and read and rerun Actions. Host GitHub CLI calls use the stored login and
+honor `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`. Smith keeps both settings out
+of agent and sandbox environments and does not forward token variables.
+
+Build the CLI outside the checkout and substitute your story path. Use the
+printed run ID for `show`.
+
+```sh
+demo=$(mktemp -d) || exit 1
+go build -o "$demo/smith" . || exit 1
+gh auth status
+"$demo/smith" run --deliver /path/to/story.md
+id=REPLACE_WITH_PRINTED_RUN_ID
+"$demo/smith" show "$id"
+```
+
+Delivery publishes the patch, branch and review evidence to the public
+`Sagoito/smith` repository. Submit only changes intended for public review.
+Smith checks the repository, fork status and main revision before model use
+and again before publication. Assumptions and diagnostics stay in the local report.
+
+This choice survives clarification. After local approval Smith pushes a new
+`codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized
+network interruption can trigger one rerun. A diagnostic on a changed file
+can instead trigger repair with fresh checks and independent review. Both
+paths share a hard limit of two CI cycles. A diagnostic outside the changed
+files stops automation even if a network error appears in the same log.
+
+Smith verifies file criteria against the proposed Git tree before pushing
+through the validated `origin` remote. Ignored files cannot supply evidence.
+After CI passes, Smith posts a verification comment and confirms its creation
+before requesting human review. The PR description remains editable.
+
+If delivery stops, inspect the reported branch, revision and PR before taking
+action. A reserved cycle can mean a write was interrupted. Smith never replays
+an uncertain write. Use the private report to compare exact criteria and
+decisions with the check IDs in the PR. See the [M4 rehearsal](../specs/004-deliver-story/quickstart.md).

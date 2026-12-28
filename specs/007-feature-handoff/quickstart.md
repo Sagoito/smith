@@ -5,7 +5,7 @@
    describes the expected prompt boundaries and negative controls.
 2. Build baseline and revised runners outside the target checkout. Pin and
    record both revisions. For each opt-in trial follow the [fresh clone
-   procedure](../../README.md#run-a-story) with the same target at `a66a38d`,
+   procedure](../../docs/cli.md#run-a-story) with the same target at `a66a38d`,
    an external copy of story.md and identical model assignments and tools.
    Run each runner with `run --headless /absolute/path/to/story.md` without
    delivery. Alternate order for three matched pairs as an exploratory pilot.
