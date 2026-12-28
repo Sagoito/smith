@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -27,7 +28,14 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 // SandboxIn makes a disposable source directory the sandbox workspace.
 func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, error) {
 	const marker = "smith-check-started\n"
-	command := []string{"sandbox", "-P", ":workspace", "--", "/bin/sh", "-c", `printf 'smith-check-started\n'; exec "$@"`, "smith-check", name}
+	command := []string{"sandbox", "-P", ":workspace"}
+	// On macOS the daemon's integration test binds a Unix socket under
+	// TMPDIR. Grant only the disposable verification directory, never
+	// the operator's socket or a host service.
+	if runtime.GOOS == "darwin" && dir != "" && name == "make" {
+		command = append(command, "--allow-unix-socket", scratch)
+	}
+	command = append(command, "--", "/bin/sh", "-c", `printf 'smith-check-started\n'; exec "$@"`, "smith-check", name)
 	env := []string{
 		"TMPDIR=" + scratch,
 		"HOME=" + scratch,

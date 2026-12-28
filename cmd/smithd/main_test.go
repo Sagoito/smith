@@ -3,18 +3,36 @@ package main
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"smith/internal/session"
 )
 
+// Verification snapshots have no Git metadata. Queue needs a real HEAD.
+func initRepository(t *testing.T) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"remote", "add", "origin", "https://github.com/Sagoito/smith.git"},
+		{"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+}
+
 func TestAPI(t *testing.T) {
 	home := t.TempDir()
+	repo := t.TempDir()
+	t.Chdir(repo)
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
+	initRepository(t)
 	started := make(chan string, 1)
-	h := handler(home, func(id string) { started <- id })
+	h := handler(repo, func(id string) { started <- id })
 	call := func(method, path, body string, want int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
