@@ -2,14 +2,16 @@
 
 **Decision record for the first release** · The platform's own Go repository is its first target. One engineer submits a story with acceptance criteria. The expected result is a pull request a human can review, with evidence for each criterion. A blocked run reports what it needs and preserves the work.
 
-See the [product vision](vision.md) for longer-term goals and the [research notes](engineering-research.md) for evidence behind proposed changes.
+See the [product vision](vision.md) and [roadmap](roadmap.md) for planned
+changes. The numbered specifications record historical decisions. Use the
+current implementation and the constitution for execution rules.
 
 ## Stack and ownership
 
 | Component | Responsibility |
 | --- | --- |
 | Go CLI | Own the run, invoke Codex directly and collect evidence. Manage the worktree and optional PR delivery. |
-| Spec Kit | Maintain the constitution, specs, plans and tasks during development. Go owns M1 execution. |
+| Spec Kit | Maintain the constitution, specs, plans and tasks during development. The runner invokes Codex directly. |
 | Codex CLI | Investigate, plan, implement and explain decisions. Use a fresh invocation for review. |
 | Git worktree and Codex sandbox | Separate task files and restrict agent commands. Keep branch creation and publication with the host. |
 | Human reviewer | Resolve material ambiguity, review the final diff and decide whether to merge. |
@@ -37,16 +39,29 @@ requests. Only that client adds GitHub configuration paths to the filtered
 process environment. The orchestrator receives the Host interface and never
 imports the driver. Worktree operations cannot import the client.
 
-## Target lifecycle across M1–M4
+## Run lifecycle
 
-1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Verify that Spec Kit's feature setup respects the chosen branch before enabling unattended execution.
+1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Unattended intake pins HEAD and records issue context before assessment.
 2. **Investigate.** Read the constitution, repository instructions, relevant specs, code and tests. Let the agent choose additional sources. Record a reusable decision once, close to the code or rule it affects.
-3. **Clarify when needed.** If plausible interpretations change user-visible behavior, data retention or permissions, pause with a specific question. Record the answer in the spec. For reversible implementation choices, document the assumption and proceed.
-4. **Build.** Use the available Spec Kit artifacts as project context. Go dispatches implementation directly. The engineer can inspect intermediate artifacts without routinely approving them.
-5. **Verify.** Run formatting checks, `go vet ./...` and `go test ./...` against the proposed revision. Ask a fresh Codex session to compare the story, clarifications, diff and check results. Each criterion needs a test or reproducible observation. Missing evidence blocks readiness. A model's verdict cannot override a failed check.
-6. **Publish.** Confirm the checked revision is still current. Create or update one PR for the branch. Include decisions, evidence and unresolved risks. After review changes, rerun verification before marking it ready again.
+3. **Clarify when needed.** Ask about decisions affecting behavior, retention or permissions. The CLI saves answers in the private report. The daemon stops for human review. Document reversible assumptions and proceed.
+4. **Build.** Consult relevant project decisions and specifications. Go dispatches implementation directly. The engineer can inspect intermediate artifacts without routinely approving them.
+5. **Verify.** Run the trusted `make verify` against the proposed revision. Ask a fresh Codex session to compare the story, clarifications, diff and check results. Each criterion needs a test or reproducible observation. Missing evidence blocks readiness. A model's verdict cannot override a failed check.
+6. **Publish.** Confirm the checked revision is still current. Create or update one PR for the branch. Include decisions, evidence and unresolved risks. The daemon leaves the PR in draft. The CLI can request human review after CI.
 
 Keep the orchestrator and its policy fixed for the duration of a run. A proposed change to the workflow takes effect on a later run after review. Preserve unfinished work on failure. On retry, confirm the worktree and branch still belong to this task before resuming.
+
+### Pinned configuration
+
+The CLI and daemon read [smith.yaml](../smith.yaml) from the pinned Git
+tree before model dispatch, including on resume. The driver checks the
+entry type and limits the file to 64 KiB before reading the blob. The
+[validator](../internal/orchestrator/config.go) rejects unsupported commands,
+role assignments and tool requests. The runner has no approved MCP tools.
+Declared skills must match the shipped role assignments and exist at the
+base revision. The host always includes its required procedures. It keeps
+its existing verification gate and stops for human review if a candidate
+edits the configuration. Recovery compares the file with the pinned blob
+even when Git index flags hide the edit.
 
 ## What we learned from other systems
 
@@ -57,6 +72,18 @@ Keep the orchestrator and its policy fixed for the duration of a run. A proposed
 | [Symphony workspace creation](https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/elixir/lib/symphony_elixir/workspace.ex#L15-L52) and [Gas Town cleanup](https://github.com/gastownhall/gastown/blob/c781c1204077a55db0f0a5413293d518ca69ee43/internal/polecat/manager.go#L1148-L1184) | Reuse the task workspace on retry. Only clean up work known to be safe to discard. |
 | [Goose CLI](https://github.com/block/goose/blob/d7dcf763dfddd8e2fe123320fcee593c555406e6/crates/goose-cli/src/cli.rs#L224-L240) and [OpenCode CLI](https://github.com/anomalyco/opencode/blob/5d757fa139f118e4021e4cdbca339060e3634a0e/packages/cli/src/run/run.ts#L65-L71) | Both expose headless commands. Defer a second integration until we can test it on the same story. |
 | [Docker Sandboxes and Git](https://docs.docker.com/sandboxes-cli/workflows/git/) | A mounted worktree can lose access to its Git metadata. Keep Git on the host or test clone mode when introducing Docker. |
+
+## Assessment handoff
+
+The [assessor](../internal/orchestrator/run.go) selects an optional trusted
+probe. The [engineer](../internal/orchestrator/implement.go) receives the
+resolved story and, on correction, the latest diagnostic. The assessment
+summary stays out of that prompt. A past trial passed a short investigation
+note. Two handoff trials changed neighboring command output despite positive
+reviews. See the [display results](../specs/007-feature-handoff/results.md)
+and [regression cases](agent-handoff-research.md#cases-to-run-before-adopting-the-change).
+Any future plan must remain advisory. Only the original criteria and fresh
+checks can establish success.
 
 ## Improvement through use
 
@@ -80,6 +107,13 @@ in place. Recheck the base revision, patch fingerprint and trusted inputs
 afterward. In M3, review concerns stop for a human. See the
 [M3 contract](../specs/003-verify-story/contracts/cli.md).
 
+### Tool access
+
+The [Codex adapter](../internal/codex/exec.go) ignores user configuration.
+Desktop integrations do not establish tool availability. Check actual
+access and denied actions before relying on a connector. Tool selection
+alone cannot limit the service account's permissions.
+
 ## Spec Kit feasibility check
 
 Tested [Spec Kit v1.5.1](https://github.com/github/spec-kit/tree/v1.5.1) with Python 3.12 in a temporary Git repository. The probe used a strict shell step appending a marker, a gate with a verdict input, and a second marker step. Commands ran with JSON output and closed stdin.
@@ -94,7 +128,7 @@ The experiment required checking JSON status instead of relying on exit codes al
 
 The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/speckit/workflow.yml) always requests two reviews and omits clarification. The [Codex integration](https://github.com/github/spec-kit/blob/v1.5.1/src/specify_cli/integrations/codex/__init__.py#L70-L92) runs noninteractively. The custom workflow experiment confirmed conditional execution but left Smith responsible for outcomes. M1 uses direct dispatch. See [live evaluation results](evaluations/m1/README.md). M4 adds offline publication tests.
 
-### M2 clarification
+## CLI clarification
 
 The [CLI](../specs/002-clarify-resume/contracts/cli.md) stores the original
 story and decisions in the private run report. Both terminal input and
@@ -105,7 +139,7 @@ active attempt requires manual inspection. The implementation and retries
 receive all confirmed decisions. Verification still uses the original criteria.
 See the [design decisions](../specs/002-clarify-resume/research.md).
 
-### M3.1 role instructions and skills
+## M3.1 role instructions and skills
 
 A role describes the responsibility and response expected from one session.
 A skill describes a method that a role can use. The [prompt assembly code](../agents/prompts.go)
@@ -128,7 +162,7 @@ Codex context can still affect model behavior.
 
 ## Smith execution policy
 
-These are design defaults for M1–M4. Publication is planned for M4.
+The host controls checks and budgets for both CLI and daemon runs.
 
 | Work | Decision |
 | --- | --- |
@@ -159,9 +193,9 @@ After local checks, open a draft PR. Count the initial required CI cycle as one
 and allow one more cycle across the whole task, including manual reruns initiated by Smith.
 A cycle covers all required parallel jobs for the revision. Do not push another
 revision if doing so would exceed the budget. Once checks pass, attach evidence and
-mark ready for a human. If draft PRs cannot trigger required checks, report the conflict.
+leave daemon PRs in draft. If draft PRs cannot trigger required checks, report the conflict.
 
-Allow three local corrections. Reserve up to two review corrections for a future delivery workflow. Limit all automated activity
+Allow three implementation corrections. A reviewer rejection stops for human inspection. Limit all automated activity
 to 30 minutes per task, excluding human waits. Persist counters across resume.
 Classify failure from evidence. Repair attributable failures, retry transient infrastructure
 within budget and report unrelated failures or missing credentials. Preserve failures
@@ -186,8 +220,9 @@ push URL rules as validation. A branch lease checks for concurrent updates.
 Each new commit extends the previous revision, and each cycle is recorded
 before the external write.
 
-GitHub CLI uses its stored host login. Only the Verify pull request workflow
-and its verify job are supported. Smith checks the current draft and CI
+GitHub CLI uses its stored host login. Verify must pass quality, tests,
+security, build-linux, build-macos, acceptance and the aggregate verify job
+in the same attempt. Smith checks the current draft and CI
 attempt again before requesting review. A dedicated evidence comment
 preserves concurrent edits to the description. If GitHub does not return a
 comment ID, stop before requesting review. GitHub readiness and the preceding
@@ -279,6 +314,35 @@ the active process group. A stale JSON export cannot override the journal.
 The host reads GitHub issue context before assessment. Agent and sandbox
 processes inherit only allowlisted environment variables. Daemon verification
 materializes base Git blobs plus fingerprinted, policy-checked edits.
+The [source snapshot](../internal/sandbox/worktree/driver.go) has no Git
+metadata or ignored candidate files. Checks run there under the Codex
+workspace profile. A separate private scratch directory supplies `TMPDIR`,
+`HOME` and `XDG_CACHE_HOME` for temporary files, configuration and caches.
+
+On macOS, [SandboxIn](../internal/process/exec.go) grants Unix socket access
+only under that scratch directory for isolated `make` commands.
+[TestDaemonStop](../cmd/smithd/worker_test.go) creates its own temporary
+repository and binds a Unix socket under `TMPDIR` to test daemon shutdown.
+The grant excludes the operator's daemon socket and other host services.
+
+Run `codex sandbox --help` with the CLI on the daemon's PATH and look for
+`--allow-unix-socket`. This read-only check shows whether the CLI advertises
+the option. If it is missing, the sandbox can reject the command before
+`make verify` starts. Treat that startup failure as a host setup issue.
+Keep the run blocked, install a Codex CLI that supports the option, check
+the help again and rerun verification with the same sandbox and checks.
+
 The reviewer gets the base revision's common instructions, reviewer role
 and skills. Draft delivery retains the existing CI and evidence gates.
 The daemon never requests readiness or merge.
+
+## Engineering evaluations
+
+The [handoff trials](../specs/007-feature-handoff/results.md) found two changes
+to unrelated command output despite positive reviews. See the
+[optional run metrics](run-metrics.md) for comparing feature trials.
+
+The [M1 live evaluation](evaluations/m1/README.md) records six stories,
+token usage, an unsuccessful run and a verification regression. Follow its
+replay guide when comparing future versions. A file assertion that already
+matched before editing needs review unless the change adds another occurrence.

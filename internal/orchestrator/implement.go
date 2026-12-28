@@ -53,12 +53,19 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		}
 		p.Iteration = 1
 	} else {
+		paths, hash, err := r.Sandbox.Diff(ctx)
+		if err != nil {
+			return err
+		}
+		r.ChangedPaths = paths
+		if r.blockPolicy(hash) {
+			return nil
+		}
 		if len(p.Before) != len(s.Criteria) {
 			return fmt.Errorf("invalid assertion checkpoint")
 		}
 		if r.LastStage == "delivery" && r.Delivery != nil && len(r.Delivery.Cycles) > 0 {
-			_, hash, err := r.Sandbox.Diff(ctx)
-			if err != nil || r.Review == nil || r.Review.Fingerprint != hash {
+			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
 			}
 			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]

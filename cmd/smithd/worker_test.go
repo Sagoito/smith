@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -16,12 +17,18 @@ import (
 	"testing"
 	"time"
 
+	"smith/internal/orchestrator"
+	"smith/internal/runtime"
 	"smith/internal/session"
 )
 
 // Kill a real worker between implementation and verification. All network
 // protocols are disabled. The host adapters talk to a local bare remote.
 func TestWorkerRecovery(t *testing.T) {
+	config, err := os.ReadFile("../../smith.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	home, repo := t.TempDir(), t.TempDir()
 	exe := filepath.Join(home, "smithd")
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
@@ -61,18 +68,37 @@ if [ "$1" = sandbox ];then
   kill -9 "$PPID"
   exit
  fi
- shift 4
+ [ "$1 $2 $3" = "sandbox -P :workspace" ] || exit 2
+ shift 3
+ if [ "$(uname -s)" = Darwin ];then
+  [ "$1" = "--allow-unix-socket" ] && [ "$2" = "$TMPDIR" ] || exit 2
+  shift 2
+ fi
+ [ "$1" = "--" ] || exit 2
+ shift
  exec "$@"
 fi
 cat > "$HOME/input"
+if grep -q 'Select the retention period' "$HOME/input"; then
+ grep -q 'Unattended daemon run' "$HOME/input"
+ grep -q 'exit without waiting for input' "$HOME/input"
+ while [ "$1" != -o ];do shift;done
+ echo '{"decision":"clarify","summary":"","verification":"","question":"What retention period?","reason":"Retention is unspecified","proposal":""}' > "$2"
+ exit
+fi
 grep -q 'comment evidence' "$HOME/input"
 grep -q 'baseline' "$HOME/input"
 while [ "$1" != -o ];do shift;done
 echo call >> "$HOME/calls"
 case $(wc -l < "$HOME/calls" | tr -d ' ') in
  1) ;;
- 2) grep -q 'never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
- 3) grep -q "pinned reviewer" "$HOME/input";echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
+ 2) grep -q 'Never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
+ 3)
+  for file in agents/common.md agents/reviewer/instructions.md skills/behavioral-verification/SKILL.md skills/code-review/SKILL.md; do
+   grep -Fq "base rules: $file" "$HOME/input"
+  done
+  if grep -Fq 'base rules: agents/engineer/instructions.md' "$HOME/input"; then exit 1; fi
+  echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
  *) exit 1;;
 esac
 echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/log","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
@@ -103,13 +129,14 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		}
 		return string(b)
 	}
-	for _, file := range []string{"agents/common.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
+	for _, file := range []string{"agents/common.md", "agents/engineer/instructions.md", "agents/reviewer/instructions.md", "skills/behavioral-verification/SKILL.md", "skills/code-review/SKILL.md"} {
 		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 			t.Fatal(err)
 		}
-		write(file, "pinned reviewer")
+		write(file, "base rules: "+file)
 	}
 	write("README.md", "baseline")
+	write("smith.yaml", string(config))
 	write("Makefile", "verify:\n\t@grep -q 'Install Go first' README.md\n")
 	command("init", "-q", "-b", "main")
 	command("add", ".")
@@ -145,6 +172,25 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 
 	h := handler(root, start)
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","prompt":"Select the retention period"}`)))
+	var ambiguous map[string]string
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &ambiguous) != nil {
+		t.Fatal(w.Body.String())
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	paused, err := session.Show(ambiguous["session_id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paused.Outcome != "needs_review" || !strings.Contains(paused.Reason, "What retention period?") ||
+		len(paused.Attempts) != 1 || paused.Attempts[0].Stage != "assessment" ||
+		paused.Candidate != "" || paused.Delivery == nil || len(paused.Delivery.Cycles) != 0 {
+		t.Fatalf("ambiguous request proceeded past assessment: %+v", paused)
+	}
+
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "/runs", strings.NewReader(`{"repo":"Sagoito/smith","issue_url":"https://github.com/Sagoito/smith/issues/2"}`)))
 	var resp map[string]string
 	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &resp) != nil {
@@ -205,10 +251,43 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	if err != nil || strings.Contains(string(requests), "graphql") {
 		t.Fatal(string(requests), err)
 	}
+
+	// Reproduce a worker interrupted after editing the configuration but
+	// before committing its implementation result. Recovery must stop
+	// before another model call or verification command.
+	pendingEdit, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pendingEdit.Candidate = filepath.Join(pendingEdit.Dir(), "candidate")
+	command("worktree", "add", "--detach", pendingEdit.Candidate, pendingEdit.BaseCommit)
+	command("-C", pendingEdit.Candidate, "update-index", "--assume-unchanged", "smith.yaml")
+	write(filepath.Join(pendingEdit.Candidate, "README.md"), "Updated docs")
+	write(filepath.Join(pendingEdit.Candidate, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
+	pendingEdit.LastStage = "implementation"
+	pendingEdit.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable"}, Iteration: 1, Before: []int{0}}
+	if err := pendingEdit.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start(pendingEdit.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := session.Show(pendingEdit.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked.Outcome != "needs_review" || !strings.Contains(blocked.Reason, "smith.yaml") || len(blocked.Attempts) != 0 || len(blocked.Checks) != 0 || len(blocked.Delivery.Cycles) != 0 {
+		t.Fatalf("recovered policy edit got %s, %q, %d model calls, %d checks and %d cycles", blocked.Outcome, blocked.Reason, len(blocked.Attempts), len(blocked.Checks), len(blocked.Delivery.Cycles))
+	}
 }
 
 // Exercise the actual listener and the independently running host worker.
 func TestDaemonStop(t *testing.T) {
+	config, err := os.ReadFile("../../smith.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	home, repo := t.TempDir(), t.TempDir()
 	exe := filepath.Join(home, "smithd")
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
@@ -242,11 +321,10 @@ wait
 	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_LOG", marker)
 	t.Chdir(repo)
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://github.com/Sagoito/smith.git"}, {"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"}} {
-		if err := exec.Command("git", args...).Run(); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile("smith.yaml", config, 0600); err != nil {
+		t.Fatal(err)
 	}
+	initRepository(t)
 	cmd := exec.Command(exe, "-socket", socket)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -317,5 +395,20 @@ wait
 			t.Fatal(err)
 		}
 		return r.Outcome == "interrupted"
+	})
+	// Stop is visible before the worker finishes saving its report. Wait
+	// for its lock before TempDir removes the journal and report files.
+	waitFor(func() bool {
+		err := session.WithWorker(id, func(*session.Report) error {
+			t.Fatal("stopped session became runnable")
+			return nil
+		})
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return true
 	})
 }

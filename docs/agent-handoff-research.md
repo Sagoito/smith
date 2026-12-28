@@ -1,13 +1,13 @@
 # What should survive assessment?
 
 At Smith `a66a38d`, the most useful fact to pass to an engineer working on
-[active elapsed time](feature-workflow-review.md#proposed-feature-for-both-passes)
+[active elapsed time](../specs/007-feature-handoff/story.md)
 is that **three commands share the printer**. An edit there can change
 `run` and `resume` as well as `show`. The [dispatcher](../cli.go) has a
 separate branch for `show`. Give the engineer this observation and a way to
 test it, then let them choose the edit after inspecting the checkout.
 
-This is a proposal for the [handoff experiment](engineering-research.md#proposed-experiment).
+See the [handoff trial results](../specs/007-feature-handoff/results.md).
 The source comparisons below establish how two implementations work. They
 do not establish a performance advantage or identify the exact prompts
 used by Smith's configured models.
@@ -27,7 +27,7 @@ evidence of automatic transfer between sessions.
 
 Smith's [assessor](../agents/assessor/instructions.md) already distinguishes
 material decisions from reversible choices. Keep that distinction. In the
-[original units story](evaluations/m1/stories/units.md), the team explicitly
+[original units story](../testdata/stories/units.md), the team explicitly
 left the unit undecided. Ask once. In the proposed feature, milliseconds
 are given. Inspect the saved duration and its callers immediately. For this
 small change, the engineer can plan the edit and regression check within
@@ -84,9 +84,9 @@ repository findings help beyond that instruction.
 Example assessment note for the trial
 
 > The user reads stdout from the show branch in cli.go. Report.Print in
-> internal/run/run.go also serves run and resume. Report.advance accumulates
+> internal/session/report.go also serves run and resume. The orchestrator in internal/orchestrator/run.go accumulates
 > active segments including work outside model calls. Show in
-> internal/run/resume.go reads the saved report. Preserve nanosecond storage.
+> internal/session/resume.go reads the saved report. Preserve nanosecond storage.
 > Check stdout using a saved active duration that differs from both wall
 > time and the sum of model calls. Compare the report bytes afterward.
 

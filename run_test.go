@@ -71,6 +71,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess late-question", 1, "needs_review"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
 		{"docs", "assess weak approve", 1, "needs_review"},
+		{"docs", "assess change-config", 1, "needs_review"},
 		{"docs", "assess docs reject", 1, "needs_review"},
 		{"docs", "assess docs uncertain", 1, "needs_review"},
 		{"docs", "assess docs drift", 1, "failed"},
@@ -85,6 +86,7 @@ func TestRun(t *testing.T) {
 			tmp := t.TempDir()
 			repo := filepath.Join(tmp, "repo")
 			command(t, tmp, "git", "init", "-q", repo)
+			put(t, filepath.Join(repo, "smith.yaml"), string(read(t, "smith.yaml")))
 			for file, body := range map[string]string{"Makefile": "verify:\n\t@true\n", "README.md": "hello", "go.mod": "module demo\n\ngo 1.24\n", "main.go": `package main
 import "fmt"
 func main(){fmt.Println("Usage: smith doctor")}`} {
@@ -99,6 +101,9 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			}
 			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
+			}
+			if s.steps == "assess wrong retry approve" {
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -q 'Install Go first' README.md || { echo 'Missing installation guidance'; exit 1; }\n")
 			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
@@ -210,6 +215,21 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess change-config":
+				if len(r.Checks) != 0 || !strings.Contains(r.Reason, "smith.yaml") || len(r.Attempts) != 2 {
+					t.Fatalf("configuration override: %d attempts, %d checks, reason %q", len(r.Attempts), len(r.Checks), r.Reason)
+				}
+			case "assess wrong retry approve":
+				if len(r.Checks) != 3 {
+					t.Fatalf("unexpected verification history: %+v", r.Checks)
+				}
+				failed, repaired := r.Checks[0], r.Checks[1]
+				if failed.Attempt != 1 || failed.Exit == 0 ||
+					!strings.Contains(failed.Diagnostic, "Missing installation guidance") ||
+					repaired.Attempt != 2 || repaired.Exit != 0 || failed.Fingerprint == repaired.Fingerprint ||
+					r.Review.Fingerprint != repaired.Fingerprint {
+					t.Fatalf("unexpected verification handoff: %+v", r.Checks)
+				}
 			case "probe mapped approve", "probe mapped-test approve":
 				if len(r.Evidence) < 2 || r.Evidence[0].Observed != "exit zero" || r.Evidence[0].CheckID != "1-probe" {
 					t.Fatalf("misattributed evidence: %+v", r.Evidence)

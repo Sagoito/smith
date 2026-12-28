@@ -2,7 +2,7 @@
 
 ## Fresh feature run
 
-Ran the [Doctor story](../../docs/evaluations/m1/stories/doctor.md) against
+Ran the [Doctor story](../../testdata/stories/doctor.md) against
 a fresh clone of 337fbde without a remote. Live assessment, implementation
 and independent review each took one call. The candidate changed the CLI,
 a test, README and the CLI contract. The original behavior check exercised

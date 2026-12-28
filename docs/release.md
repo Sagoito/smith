@@ -4,11 +4,11 @@ Use GoReleaser v2.20.6 and the Go version in `go.mod`, from the
 repository root. With the tools already available, run:
 
 ```sh
-goreleaser check
-bash scripts/package.sh snapshot
+make snapshot
 ```
 
-Snapshot mode skips publication and does not require a Git tag or release
+The packaging script runs `goreleaser check` before building. Snapshot mode
+skips publication and does not require a Git tag or release
 credentials. `--clean` removes previous output from the ignored `dist/`
 directory. A public release uses the same build and archive configuration,
 with a `v`-prefixed semantic version tag in place of the snapshot version.
@@ -67,7 +67,7 @@ Other architectures require matching hosts or emulation for execution.
 
 ## Rehearse the workflow
 
-Use `make test` and `make verify` with Python 3 and the tools in the README.
+Use `make test` and `make verify` with Python 3 and the [contributor tools](../CONTRIBUTING.md#development-setup).
 `make release-test` isolates the offline GitHub fixtures. `make snapshot`
 runs the same additional rehearsal as the Linux CI job. Preinstall GoReleaser
 outside the Smith sandbox. No model or GitHub token is needed for these steps.

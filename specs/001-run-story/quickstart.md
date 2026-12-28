@@ -2,7 +2,7 @@
 
 This is an acceptance rehearsal for the planned command. The bootstrap CLI currently
 supports doctor and help. Run the following after implementing M1 from a committed
-revision. Use macOS or Linux with the [README prerequisites](../../README.md#try-it).
+revision. Use macOS or Linux with the [CLI prerequisites](../../docs/cli.md#run-a-story).
 
 ## Offline behavior tests
 

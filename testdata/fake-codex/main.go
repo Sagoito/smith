@@ -152,7 +152,8 @@ func TestInstall(t *testing.T) {
 		return
 	case "docs", "retry", "weak", "sleep", "denied":
 		result["summary"] = "PRIVATE_WORKER_SUMMARY"
-		if step == "retry" && !strings.Contains(string(b), "Install Go first") {
+		if step == "retry" && (!strings.Contains(string(b), "Host check failed") ||
+			!strings.Contains(string(b), "make verify failed: Missing installation guidance")) {
 			panic("missing feedback")
 		}
 		write("README.md", "Install Go first")
@@ -166,6 +167,9 @@ func TestInstall(t *testing.T) {
 	case "ignored":
 		write("README.md", "Install Go first")
 		write("proof.out", "second criterion")
+	case "change-config":
+		write("smith.yaml", "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
+		write("README.md", "Install Go first")
 	case "unrelated":
 		write("README.md", "Example: Install Go first\nLocal formatting note.")
 	case "additional":

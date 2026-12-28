@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"smith/internal/process"
 	"smith/internal/sandbox"
@@ -18,6 +19,8 @@ type Driver struct {
 	base, fingerprint   string
 	trusted             baseline
 	original            string
+	config              []byte
+	configExecutable    bool
 }
 
 func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
@@ -89,6 +92,7 @@ func (d *Driver) Provision(ctx context.Context, dir, base string) (string, error
 }
 
 func (d *Driver) Destroy() error {
+	d.config = nil
 	if d.trusted.dir != "" {
 		_ = os.RemoveAll(d.trusted.dir)
 		d.trusted = baseline{}
@@ -101,7 +105,16 @@ func (d *Driver) Destroy() error {
 	return nil
 }
 
-func (d *Driver) Diff(ctx context.Context) ([]string, string, error) { return changes(ctx) }
+func (d *Driver) Diff(ctx context.Context) ([]string, string, error) {
+	paths, hash, err := changes(ctx)
+	if err != nil || slices.Contains(paths, sandbox.ConfigFile) || d.configIntact() {
+		return paths, hash, err
+	}
+	// A Git index flag can hide an edit. Report the protected path without
+	// presenting the incomplete Git fingerprint as evidence.
+	return append(paths, sandbox.ConfigFile), "", nil
+}
+
 func (d *Driver) Resolve(ctx context.Context, revision string) (string, error) {
 	return git(ctx, "rev-parse", "--verify", revision)
 }
@@ -117,7 +130,7 @@ func (d *Driver) Origin(ctx context.Context, push bool) (string, error) {
 	return git(ctx, "remote", "get-url", "--all", "origin")
 }
 
-func (d *Driver) Intact() bool             { return d.trusted.intact() }
+func (d *Driver) Intact() bool             { return d.configIntact() && d.trusted.intact() }
 func (d *Driver) Scratch() (string, error) { return os.MkdirTemp(d.trusted.dir, "scratch-") }
 func (d *Driver) VerifyArgs(ctx context.Context, fingerprint string) ([]string, error) {
 	d.fingerprint = fingerprint

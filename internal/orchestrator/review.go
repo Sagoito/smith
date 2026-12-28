@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"smith/agents"
+	"smith/internal/sandbox"
 	"smith/internal/session"
 )
 
@@ -20,7 +22,7 @@ type reviewInput struct {
 // independentReview can veto a candidate. Only deterministic verification
 // can establish evidence for the criteria.
 func (r *run) independentReview(ctx context.Context, attempt int, hash string) error {
-	if r.Unattended && r.blockPolicy(hash) {
+	if (r.Unattended || slices.Contains(r.ChangedPaths, sandbox.ConfigFile)) && r.blockPolicy(hash) {
 		return nil
 	}
 	input := reviewInput{Story: r.resolvedStory(), Paths: r.ChangedPaths, Evidence: r.Evidence}

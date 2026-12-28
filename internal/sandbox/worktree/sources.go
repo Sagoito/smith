@@ -1,12 +1,56 @@
 package worktree
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"smith/internal/sandbox"
 )
+
+// BaseConfig inspects the Git entry before reading its contents. A symlink
+// is also a blob, so cat-file alone cannot establish that it is a file.
+func (d *Driver) BaseConfig(ctx context.Context, base string) ([]byte, error) {
+	entry, err := git(ctx, "ls-tree", "-l", "-z", base, "--", sandbox.ConfigFile)
+	if err != nil {
+		return nil, fmt.Errorf("smith.yaml: inspect pinned base: %w", err)
+	}
+	if entry == "" {
+		return nil, fmt.Errorf("smith.yaml: commit the configuration at the repository root")
+	}
+	meta, name, _ := strings.Cut(entry, "\t")
+	fields := strings.Fields(meta)
+	if name != sandbox.ConfigFile+"\x00" || len(fields) != 4 || fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") {
+		return nil, fmt.Errorf("smith.yaml: use a regular file at the repository root")
+	}
+	size, err := strconv.ParseInt(fields[3], 10, 64)
+	if err != nil || size < 0 || size > 64<<10 {
+		return nil, fmt.Errorf("smith.yaml: keep the configuration within 64 KiB")
+	}
+	data, err := d.Blob(ctx, fields[2])
+	if err != nil || int64(len(data)) != size {
+		return nil, fmt.Errorf("smith.yaml: cannot read the pinned configuration, check the Git object")
+	}
+	d.config = bytes.Clone(data)
+	d.configExecutable = fields[0] == "100755"
+	return data, nil
+}
+
+func (d *Driver) configIntact() bool {
+	if d.config == nil {
+		return true
+	}
+	info, err := os.Lstat(sandbox.ConfigFile)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(d.config)) || (info.Mode()&0100 != 0) != d.configExecutable {
+		return false
+	}
+	data, err := os.ReadFile(sandbox.ConfigFile)
+	return err == nil && bytes.Equal(data, d.config)
+}
 
 func (d *Driver) TestSources(ctx context.Context, base, path string) ([]byte, []byte, error) {
 	info, err := os.Lstat(path)

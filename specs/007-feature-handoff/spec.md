@@ -1,6 +1,6 @@
 # Feature Specification — Carry investigation into implementation
 
-Draft on `codex/007-feature-handoff`. The [workflow review](../../docs/feature-workflow-review.md)
+The [architecture](../../docs/architecture.md#assessment-handoff)
 identifies a lost handoff. Test whether a short, evidence-based plan reduces
 repeated discovery and preserves the user's intended outcome.
 

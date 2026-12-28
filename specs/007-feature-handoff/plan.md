@@ -2,41 +2,19 @@
 
 Branch `codex/007-feature-handoff` · [Spec](spec.md)
 
-## Summary
+## Completed experiment
 
-Compare a pinned runner with one that passes a short assessment note to the
-engineer. Use the same clean target revision and [display story](story.md).
-Preserve the independent reviewer, CLI and evidence rules. First establish
-whether implementation improves, then use the same story to investigate
-verification and delivery.
+The [results](results.md) explain why Smith kept the original handoff. The
+[display story](story.md) and [validation](quickstart.md) reproduce the trial.
+Use the [contract](contracts/handoff.md) and [data model](data-model.md)
+when comparing the experimental revisions. The [research](research.md)
+records the alternatives.
 
-## Technical Context
+The note used the assessment summary. It stayed in memory and could not
+change the story, evidence, budget, review input or publication authority.
+The trial preserved the CLI and report schema. Optional measurements ran
+outside the worker and excluded private text. The original reviewer and
+all mandatory gates remained in effect.
 
-Go 1.27.5, standard library, Git worktrees and Codex CLI on Linux and macOS.
-Use the existing response summary for an actionable assessment. Keep the note
-in memory only. Use Python 3 for optional post-run measurement outside the
-worker. No new runtime service. No additional inference call. Measure total
-effort across stages, including fallback and failed attempts.
-
-## Constitution Check
-
-Before design, the request and confirmed decisions remain authoritative.
-Existing models, deadlines and correction limits apply. After design, the
-note never changes criteria, reviewer input or authority. Corrections use
-the same assignment. Guidance changes require regression cases. Private
-reports stay local. Optional summaries exclude private text. Human merge
-ownership and all mandatory gates remain intact.
-
-## Project Structure
-
-- [Research](research.md), [data model](data-model.md), [contract](contracts/handoff.md)
-  and [validation](quickstart.md) define the experiment.
-- `agents/` owns instructions and prompt assembly. `internal/run/` selects
-  the accepted assessment and forwards it. `internal/codex/` keeps its schema.
-- `testdata/fake-codex/`, `run_test.go`, `resume_test.go` and `agents/prompts_test.go`
-  exercise boundaries. `scripts/run_metrics.py` is optional and separate.
-
-## Complexity Tracking
-
-No constitutional exception. Revert the experiment if the handoff causes
-incorrect scope or extra cost without a compensating improvement.
+Future handoff work should account for neighboring command output and
+compare the total effort across stages, including fallback and failures.

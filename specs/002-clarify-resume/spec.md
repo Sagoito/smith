@@ -4,7 +4,7 @@
 
 ### User Story 1 — Answer later (P1)
 
-An engineer submits the [units story](../../docs/evaluations/m1/stories/units.md)
+An engineer submits the [units story](../../testdata/stories/units.md)
 and leaves the session. Given a missing product decision, Smith asks a specific
 question before any edit. When the engineer answers milliseconds later, the same
 run continues with that choice. Verify with separate invocations and inspect the
