@@ -34,6 +34,10 @@ to cache Go modules, install the three verification tools with `make tools`
 and run the sample story. Smith downloads the Go vulnerability database
 before sandboxed verification.
 
+Both entry points require a committed [smith.yaml](smith.yaml). Smith
+validates the file from the pinned base before calling a model. A change
+to that file in a candidate requires human review.
+
 Live runs consume model usage. By default GPT-6 Luna assesses the story,
 GPT-6.2 Sol implements it and a fresh read-only session reviews it with
 the implementation model. See [model overrides and run limits](docs/cli.md#run-a-story).

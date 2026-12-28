@@ -134,6 +134,15 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 			return err
 		}
 	}
+	data, err := r.Sandbox.BaseConfig(ctx, r.BaseCommit)
+	if err != nil {
+		return err
+	}
+	if err := validateConfig(data, func(path string) ([]byte, error) {
+		return r.Sandbox.Blob(ctx, r.BaseCommit+":"+path)
+	}); err != nil {
+		return err
+	}
 	if err := r.clean(ctx); err != nil {
 		return err
 	}

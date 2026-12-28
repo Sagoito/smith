@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"path"
 	"strings"
+
+	"smith/internal/sandbox"
 )
 
 func protected(path string) bool {
@@ -10,6 +12,9 @@ func protected(path string) bool {
 }
 
 func policyFile(file string) bool {
+	if file == sandbox.ConfigFile {
+		return true
+	}
 	name := path.Base(file)
 	switch name {
 	case "CHANGELOG.md", "version.txt", ".goreleaser.yaml", ".goreleaser.yml", "release-please-config.json", ".release-please-manifest.json":

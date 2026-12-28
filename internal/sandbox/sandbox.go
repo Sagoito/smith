@@ -3,6 +3,9 @@ package sandbox
 
 import "context"
 
+// ConfigFile is the repository's protected root configuration.
+const ConfigFile = "smith.yaml"
+
 // Sandbox owns one candidate. Destroy releases transient resources and
 // restores the original checkout, retaining the candidate for human review.
 type Sandbox interface {
@@ -29,6 +32,7 @@ type Repository interface {
 	Resolve(ctx context.Context, revision string) (string, error)
 	ReadFile(path string) ([]byte, error)
 	Blob(ctx context.Context, object string) ([]byte, error)
+	BaseConfig(ctx context.Context, base string) ([]byte, error)
 	Origin(ctx context.Context, push bool) (string, error)
 	Tree(ctx context.Context, dir, base, fingerprint string) (string, error)
 	Commit(ctx context.Context, tree, parent, id string) (string, error)

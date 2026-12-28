@@ -16,6 +16,7 @@ func TestProtected(t *testing.T) {
 		".codex/agents/worker.toml",
 		"internal/codex/schemas/review.json",
 		"Makefile",
+		"smith.yaml",
 		".github/workflows/test.yml",
 		"main_test.go",
 		"go.mod",
@@ -89,7 +90,7 @@ func TestReleasePolicy(t *testing.T) {
 }
 
 func TestJudgeRequiresHumanReview(t *testing.T) {
-	for _, file := range []string{"architecture_test.go", "agents/reviewer/instructions.md", "skills/code-review/SKILL.md", "testdata/smith/a.py", ".github/workflows/verify.yml"} {
+	for _, file := range []string{"smith.yaml", "architecture_test.go", "agents/reviewer/instructions.md", "skills/code-review/SKILL.md", "testdata/smith/a.py", ".github/workflows/verify.yml"} {
 		r := &run{Report: &session.Report{Unattended: true, ChangedPaths: []string{file}, Outcome: "completed", Review: &session.Review{Decision: "approve"}}}
 		if err := r.independentReview(t.Context(), 1, "abc"); err != nil || r.Outcome != "needs_review" || r.Review.Decision != "REQUIRES_HUMAN_REVIEW" {
 			t.Fatal(file, r.Report, err)

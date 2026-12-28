@@ -1,7 +1,9 @@
 # smith.yaml version 1
 
-This is the proposed onboarding contract for [#25](https://github.com/Sagoito/smith/issues/25).
-It describes the new runner. The existing runner still uses its built-in gate.
+This is the onboarding contract from [#25](https://github.com/Sagoito/smith/issues/25).
+The [current host](../../../docs/architecture.md#pinned-configuration) validates
+the file against its existing policy. Issues #27–#29 cover the remaining
+execution stages below.
 
 ## Smith example
 
@@ -25,7 +27,8 @@ The full gate must run on each required revision.
 ## File and commands
 
 Read exactly one UTF-8 YAML document from the regular root file
-`smith.yaml` in the pinned base Git tree. Reject missing files, symlinks,
+`smith.yaml` in the pinned base Git tree. Limit the file to 64 KiB.
+Reject missing files, symlinks,
 duplicate or unknown keys, merge keys, aliases, anchors and explicit tags.
 The root is a mapping. The required fields are integer `version` equal to
 `1` and nonempty `baseline` and `verify` lists. Optional `setup` defaults
