@@ -167,6 +167,9 @@ func TestInstall(t *testing.T) {
 	case "ignored":
 		write("README.md", "Install Go first")
 		write("proof.out", "second criterion")
+	case "change-config":
+		write("smith.yaml", "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
+		write("README.md", "Install Go first")
 	case "unrelated":
 		write("README.md", "Example: Install Go first\nLocal formatting note.")
 	case "additional":

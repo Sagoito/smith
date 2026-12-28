@@ -1,0 +1,8 @@
+version: 1
+setup:
+  - [go, mod, download]
+  - [make, tools]
+baseline:
+  - [make, verify]
+verify:
+  - [make, verify]

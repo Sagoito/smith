@@ -17,12 +17,18 @@ import (
 	"testing"
 	"time"
 
+	"smith/internal/orchestrator"
+	"smith/internal/runtime"
 	"smith/internal/session"
 )
 
 // Kill a real worker between implementation and verification. All network
 // protocols are disabled. The host adapters talk to a local bare remote.
 func TestWorkerRecovery(t *testing.T) {
+	config, err := os.ReadFile("../../smith.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	home, repo := t.TempDir(), t.TempDir()
 	exe := filepath.Join(home, "smithd")
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
@@ -130,6 +136,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		write(file, "base rules: "+file)
 	}
 	write("README.md", "baseline")
+	write("smith.yaml", string(config))
 	write("Makefile", "verify:\n\t@grep -q 'Install Go first' README.md\n")
 	command("init", "-q", "-b", "main")
 	command("add", ".")
@@ -244,10 +251,43 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	if err != nil || strings.Contains(string(requests), "graphql") {
 		t.Fatal(string(requests), err)
 	}
+
+	// Reproduce a worker interrupted after editing the configuration but
+	// before committing its implementation result. Recovery must stop
+	// before another model call or verification command.
+	pendingEdit, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pendingEdit.Candidate = filepath.Join(pendingEdit.Dir(), "candidate")
+	command("worktree", "add", "--detach", pendingEdit.Candidate, pendingEdit.BaseCommit)
+	command("-C", pendingEdit.Candidate, "update-index", "--assume-unchanged", "smith.yaml")
+	write(filepath.Join(pendingEdit.Candidate, "README.md"), "Updated docs")
+	write(filepath.Join(pendingEdit.Candidate, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
+	pendingEdit.LastStage = "implementation"
+	pendingEdit.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable"}, Iteration: 1, Before: []int{0}}
+	if err := pendingEdit.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start(pendingEdit.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := session.Show(pendingEdit.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked.Outcome != "needs_review" || !strings.Contains(blocked.Reason, "smith.yaml") || len(blocked.Attempts) != 0 || len(blocked.Checks) != 0 || len(blocked.Delivery.Cycles) != 0 {
+		t.Fatalf("recovered policy edit got %s, %q, %d model calls, %d checks and %d cycles", blocked.Outcome, blocked.Reason, len(blocked.Attempts), len(blocked.Checks), len(blocked.Delivery.Cycles))
+	}
 }
 
 // Exercise the actual listener and the independently running host worker.
 func TestDaemonStop(t *testing.T) {
+	config, err := os.ReadFile("../../smith.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	home, repo := t.TempDir(), t.TempDir()
 	exe := filepath.Join(home, "smithd")
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
@@ -281,6 +321,9 @@ wait
 	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_LOG", marker)
 	t.Chdir(repo)
+	if err := os.WriteFile("smith.yaml", config, 0600); err != nil {
+		t.Fatal(err)
+	}
 	initRepository(t)
 	cmd := exec.Command(exe, "-socket", socket)
 	cmd.Stderr = os.Stderr

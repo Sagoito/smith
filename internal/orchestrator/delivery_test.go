@@ -14,6 +14,10 @@ import (
 )
 
 func TestDelivery(t *testing.T) {
+	config, err := os.ReadFile("../../smith.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	bin := t.TempDir()
 	cmd := exec.Command("go", "build", "-o", filepath.Join(bin, "codex"), "../../testdata/fake-codex")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -95,6 +99,7 @@ exec "` + realGit + `" "$@"`
 			}
 			write(filepath.Join(home, "mode"), tc.mode)
 			write("Makefile", "verify:\n\t@true\n")
+			write("smith.yaml", string(config))
 			write("README.md", "original")
 			write("story", "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
 			if tc.mode == "ignored" {

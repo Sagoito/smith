@@ -50,6 +50,19 @@ imports the driver. Worktree operations cannot import the client.
 
 Keep the orchestrator and its policy fixed for the duration of a run. A proposed change to the workflow takes effect on a later run after review. Preserve unfinished work on failure. On retry, confirm the worktree and branch still belong to this task before resuming.
 
+### Pinned configuration
+
+The CLI and daemon read [smith.yaml](../smith.yaml) from the pinned Git
+tree before model dispatch, including on resume. The driver checks the
+entry type and limits the file to 64 KiB before reading the blob. The
+[validator](../internal/orchestrator/config.go) rejects unsupported commands,
+role assignments and tool requests. The runner has no approved MCP tools.
+Declared skills must match the shipped role assignments and exist at the
+base revision. The host always includes its required procedures. It keeps
+its existing verification gate and stops for human review if a candidate
+edits the configuration. Recovery compares the file with the pinned blob
+even when Git index flags hide the edit.
+
 ## What we learned from other systems
 
 | Evidence | Decision for this project |

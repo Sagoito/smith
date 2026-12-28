@@ -25,6 +25,14 @@ model usage. Build the runner outside the target checkout, use a fresh clone
 and keep your story file outside the clone or committed. The clone needs its
 own verification tools.
 
+The base commit must contain a regular [smith.yaml](../smith.yaml) file at
+the repository root. See the [version 1 contract](../specs/015-smith-yaml/contracts/smith-yaml.md).
+The current host accepts only the existing `make verify` gate for both
+check lists and the setup commands shown in the example. Install tools
+before the run. Smith validates declarations before assessment and runs
+its existing candidate gate. Automatic setup and baseline execution are
+separate implementation steps.
+
 ```sh
 demo=$(mktemp -d) || exit 1
 git clone --no-local . "$demo/repo" || exit 1

@@ -24,3 +24,10 @@
 T001 and T002 guide each story. The command and knowledge examples can
 be reviewed independently. Complete the contract before implementing
 validation in #26. All three stories must be covered before adoption.
+
+## Base validation · #26
+
+- [x] T007 Exercise missing, malformed and unapproved inputs in internal/orchestrator/config_test.go before model dispatch.
+- [x] T008 Read the configuration from the pinned tree in internal/sandbox/worktree/sources.go and validate it in internal/orchestrator/config.go.
+- [x] T009 Protect the root file in internal/orchestrator/baseline.go. Exercise a candidate override in run_test.go and a pinned daemon override in internal/orchestrator/config_test.go.
+- [x] T010 Supply smith.yaml and update the CLI and daemon fixtures. Document the host policy in docs/architecture.md.

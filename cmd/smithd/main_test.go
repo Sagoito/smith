@@ -16,6 +16,7 @@ func initRepository(t *testing.T) {
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
 		{"remote", "add", "origin", "https://github.com/Sagoito/smith.git"},
+		{"add", "."},
 		{"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"},
 	} {
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {

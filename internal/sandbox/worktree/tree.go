@@ -49,7 +49,7 @@ func (d *Driver) Tree(ctx context.Context, root, base, fingerprint string) (stri
 		return "", err
 	}
 	head, err := git(ctx, "rev-parse", "HEAD")
-	if err != nil || head != base || len(paths) == 0 || hash != fingerprint {
+	if err != nil || head != base || len(paths) == 0 || hash != fingerprint || !d.configIntact() {
 		return "", fmt.Errorf("candidate changed since review")
 	}
 	if _, err := index(strings.NewReader(entries.String()), "update-index", "-z", "--index-info"); err != nil {
