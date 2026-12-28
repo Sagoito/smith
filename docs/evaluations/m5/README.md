@@ -17,8 +17,8 @@ the private reports and exclude the independent experiments below.
 
 | Story | Active time | First outcome | Final local outcome | Criteria verified by Smith |
 | --- | ---: | --- | --- | ---: |
-| [Doctor](../m1/stories/doctor.md) | 102.8 s | Needs review | Needs review | 0/3 |
-| [Markdown](../m1/stories/markdown.md) | 115.0 s | Clarification | Needs review after one answer | 1/3 |
+| [Doctor](../../../testdata/stories/doctor.md) | 102.8 s | Needs review | Needs review | 0/3 |
+| [Markdown](../../../testdata/stories/markdown.md) | 115.0 s | Clarification | Needs review after one answer | 1/3 |
 
 Both full candidate checks passed and both fresh reviewers approved. Smith
 stopped both runs on the first unsupported criterion. The only verified
@@ -32,8 +32,8 @@ examples demonstrate a mechanism and cannot estimate overall success rates.
 
 | Experiment | Base | Candidate |
 | --- | --- | --- |
-| [Doctor lookup fixture](testdata/doctor/probe_test.go) | First missing tool lacked PATH guidance | All 16 availability combinations passed. The diff contained a concrete PATH suggestion. |
-| [Parser fixture](testdata/markdown/probe_test.go) | Rejected both mixed orders and all-asterisk input | Preserved order for four valid inputs and rejected four malformed inputs. |
+| [Doctor lookup fixture](../../../testdata/replay/doctor/probe_test.go) | First missing tool lacked PATH guidance | All 16 availability combinations passed. The diff contained a concrete PATH suggestion. |
+| [Parser fixture](../../../testdata/replay/markdown/probe_test.go) | Rejected both mixed orders and all-asterisk input | Preserved order for four valid inputs and rejected four malformed inputs. |
 | Original affected package tests with only production changes applied | Existing suite retained | Both packages passed without the agent's test edits. |
 | Agent-written regressions | Each failed on the intended assertion against base code | Both passed in the full candidate checks. |
 
@@ -48,7 +48,7 @@ The Markdown assessor asked whether an all-asterisk list was valid. We
 answered yes as an evaluation assumption and counted it as an intervention.
 The original requirement permits both markers at the item level. A proposed
 default is to apply that rule uniformly unless repository evidence says
-otherwise. The [units case](../m1/stories/units.md) explicitly leaves a
+otherwise. The [units case](../../../testdata/stories/units.md) explicitly leaves a
 decision open and should still pause. Neither assumption changes product code.
 
 The fixtures were written outside the candidate and run separately. They were

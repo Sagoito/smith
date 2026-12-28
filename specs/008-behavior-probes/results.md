@@ -5,7 +5,7 @@ Three headless local runs on macOS arm64 with Go 1.27.5, Codex CLI
 runner targeted a fresh clone of its own commit with no remote, copied
 verification tools and the 008 feature pointer. Inputs were unchanged
 external copies of the [display story](../007-feature-handoff/story.md) and
-[Doctor story](../../docs/evaluations/m1/stories/doctor.md).
+[Doctor story](../../testdata/stories/doctor.md).
 
 | Story and commit | Active ms | Input tokens | Base | Candidate | Outcome |
 | --- | ---: | ---: | --- | --- | --- |

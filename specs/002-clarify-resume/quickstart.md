@@ -7,7 +7,7 @@ Build Smith from the M2 branch outside the target. Use a fresh clone of
 fixtures or this record. Follow the [M1 setup](../../docs/evaluations/m1/replay.md)
 for credentials, tools and isolation. Each live run uses model quota.
 
-1. Copy the unchanged [units story](../../docs/evaluations/m1/stories/units.md)
+1. Copy the unchanged [units story](../../testdata/stories/units.md)
    outside the clone. From the clean clone run `smith run --headless /path/to/units.md`.
 2. Require exit 3, a clean Git status and a question about the unit.
    Run `smith show ID` and check that the question matches.
