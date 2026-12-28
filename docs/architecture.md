@@ -322,3 +322,14 @@ the help again and rerun verification with the same sandbox and checks.
 The reviewer gets the base revision's common instructions, reviewer role
 and skills. Draft delivery retains the existing CI and evidence gates.
 The daemon never requests readiness or merge.
+
+## Engineering evaluations
+
+The [handoff trials](../specs/007-feature-handoff/results.md) found two changes
+to unrelated command output despite positive reviews. See the
+[optional run metrics](run-metrics.md) for comparing feature trials.
+
+The [M1 live evaluation](evaluations/m1/README.md) records six stories,
+token usage, an unsuccessful run and a verification regression. Follow its
+replay guide when comparing future versions. A file assertion that already
+matched before editing needs review unless the change adds another occurrence.
