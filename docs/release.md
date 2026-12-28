@@ -18,8 +18,13 @@ with a `v`-prefixed semantic version tag in place of the snapshot version.
 In `dist/`, expect exactly four `smith_vVERSION_OS_ARCH.tar.gz` archives,
 one for each combination of `linux` and `darwin` with `amd64` and `arm64`,
 and a `SHA256SUMS` manifest. GoReleaser also writes local build metadata
-and intermediate binaries. Check the archive matrix and checksums from
-`dist/`:
+and intermediate binaries. Each archive contains the `smith` binary, `LICENSE`,
+and `NOTICE`. The release verifier checks the packaged license and notices
+against the checkout. Before publishing, confirm the release also provides
+the corresponding source for the exact tagged revision. Refresh `NOTICE`
+when Go, the linked dependencies, or the checked-in Spec Kit files change.
+
+Check the archive matrix and checksums from `dist/`.
 
 ```sh
 cd dist
@@ -29,7 +34,7 @@ for os in linux darwin; do
   for arch in amd64 arm64; do
     archive="${version}_${os}_${arch}.tar.gz"
     test -f "$archive" || exit 1
-    tar -tzf "$archive" | grep -x smith || exit 1
+    test "$(tar -tzf "$archive" | LC_ALL=C sort)" = "$(printf '%s\n' LICENSE NOTICE smith)" || exit 1
     test "$(awk -v name="$archive" '$2 == name {n++} END {print n+0}' SHA256SUMS)" = 1 || exit 1
   done
 done

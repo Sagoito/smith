@@ -17,7 +17,7 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    files: [none*]
+    files: [LICENSE, NOTICE]
     name_template: 'smith_v{{ .Version }}_{{ .Os }}_{{ .Arch }}'
 
 checksum:
