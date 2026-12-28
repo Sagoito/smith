@@ -152,7 +152,8 @@ func TestInstall(t *testing.T) {
 		return
 	case "docs", "retry", "weak", "sleep", "denied":
 		result["summary"] = "PRIVATE_WORKER_SUMMARY"
-		if step == "retry" && !strings.Contains(string(b), "Install Go first") {
+		if step == "retry" && (!strings.Contains(string(b), "Host check failed") ||
+			!strings.Contains(string(b), "make verify failed: Missing installation guidance")) {
 			panic("missing feedback")
 		}
 		write("README.md", "Install Go first")

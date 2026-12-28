@@ -100,6 +100,9 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
 			}
+			if s.steps == "assess wrong retry approve" {
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -q 'Install Go first' README.md || { echo 'Missing installation guidance'; exit 1; }\n")
+			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
 				if err := os.MkdirAll(dir, 0700); err != nil {
@@ -210,6 +213,17 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess wrong retry approve":
+				if len(r.Checks) != 3 {
+					t.Fatalf("unexpected verification history: %+v", r.Checks)
+				}
+				failed, repaired := r.Checks[0], r.Checks[1]
+				if failed.Attempt != 1 || failed.Exit == 0 ||
+					!strings.Contains(failed.Diagnostic, "Missing installation guidance") ||
+					repaired.Attempt != 2 || repaired.Exit != 0 || failed.Fingerprint == repaired.Fingerprint ||
+					r.Review.Fingerprint != repaired.Fingerprint {
+					t.Fatalf("unexpected verification handoff: %+v", r.Checks)
+				}
 			case "probe mapped approve", "probe mapped-test approve":
 				if len(r.Evidence) < 2 || r.Evidence[0].Observed != "exit zero" || r.Evidence[0].CheckID != "1-probe" {
 					t.Fatalf("misattributed evidence: %+v", r.Evidence)
