@@ -22,8 +22,8 @@ the private reports and exclude the independent experiments below.
 
 Both full candidate checks passed and both fresh reviewers approved. Smith
 stopped both runs on the first unsupported criterion. The only verified
-criterion was the word “asterisk” in README. The [binding rules](../../../internal/run/evidence.go)
-recognize file literals and two help patterns. The [test change gate](../../../internal/run/verify.go)
+criterion was the word “asterisk” in README. The [binding rules](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/evidence.go)
+recognize file literals and two help patterns. The [test change gate](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/verify.go)
 would still stop both candidates even with complete behavioral proof.
 The [M1 evaluation](../m1/README.md) already showed a similar gap. Two selected
 examples demonstrate a mechanism and cannot estimate overall success rates.
@@ -61,15 +61,15 @@ See the [replay procedure](replay.md) for limitations and reproduction.
 
 | Stage | What still requires a person | Recommended next step |
 | --- | --- | --- |
-| Intake | A person prepares a clean checkout, installs tools and initiates a run. [Delivery eligibility](../../../internal/run/delivery.go) is checked after implementation. | Preflight opt-in delivery before spending model calls. Automate workspace preparation before adding an issue queue. |
-| Clarification | [Resume](../../../internal/run/resume.go) works at assessment. A [late question](../../../internal/run/implement.go) requires starting again. Answers stay run-local. | M5 distinguishes material decisions from reversible defaults. Later support safe mid-run pauses and reviewed reuse of recurring decisions. |
+| Intake | A person prepares a clean checkout, installs tools and initiates a run. [Delivery eligibility](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/delivery.go) is checked after implementation. | Preflight opt-in delivery before spending model calls. Automate workspace preparation before adding an issue queue. |
+| Clarification | [Resume](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/resume.go) works at assessment. A [late question](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/implement.go) requires starting again. Answers stay run-local. | M5 distinguishes material decisions from reversible defaults. Later support safe mid-run pauses and reviewed reuse of recurring decisions. |
 | Acceptance | The implementer can satisfy behavior the host cannot observe. Clarifications reach prompts while checks use original criteria. | M5 freezes a criterion-by-criterion plan after decisions, with base, candidate and preservation evidence. |
 | Tests | The [engineer](../../../agents/engineer/instructions.md) must add regressions but test changes cannot reach delivery. | M5 admits independently verified additions, keeps original checks and flags ambiguous weakening. |
-| Review | A [rejection](../../../internal/run/review.go) stops the run, including for a fixable defect. An approval can coexist with missing host proof. | M5 permits one evidence-backed correction inside existing limits. Never let a verdict supply missing proof. |
+| Review | A [rejection](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/review.go) stops the run, including for a fixable defect. An approval can coexist with missing host proof. | M5 permits one evidence-backed correction inside existing limits. Never let a verdict supply missing proof. |
 | Delivery | [M4 rehearsal](../../../specs/004-deliver-story/quickstart.md) covered a one-line README change. The new comment flow, CI retry and repair lack live evidence. | Exercise those paths separately before claiming unattended recovery. Keep the two-cycle limit. |
-| Interruption | After an uncertain external write, [saved cycles](../../../internal/run/delivery.go) support inspection but cannot resume. | Reconcile actual branch, PR, head and check state before any new write. Preserve stop-on-conflict. |
-| PR feedback | [Delivery](../../../internal/run/github.go) ends at readiness. Human review comments do not reach the worker. | Next milestone candidate: assess a specific comment against the story, repair if justified, reverify and update the same PR within an explicit budget. |
-| Learning and reach | [Reports](../../../internal/run/report.go) are per-run. No cross-run evaluation loop. One trusted origin and workflow. | Track interventions, false readiness, time and repeat failures. Convert repeated gaps to reviewed probes. Expand repository support after a second target demonstrates a need. |
+| Interruption | After an uncertain external write, [saved cycles](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/delivery.go) support inspection but cannot resume. | Reconcile actual branch, PR, head and check state before any new write. Preserve stop-on-conflict. |
+| PR feedback | [Delivery](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/github.go) ends at readiness. Human review comments do not reach the worker. | Next milestone candidate: assess a specific comment against the story, repair if justified, reverify and update the same PR within an explicit budget. |
+| Learning and reach | [Reports](https://github.com/Sagoito/smith/blob/cd1d789/internal/run/report.go) are per-run. No cross-run evaluation loop. One trusted origin and workflow. | Track interventions, false readiness, time and repeat failures. Convert repeated gaps to reviewed probes. Expand repository support after a second target demonstrates a need. |
 
 ## Order and decision boundaries
 

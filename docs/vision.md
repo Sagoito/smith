@@ -13,8 +13,8 @@ We will start with feature development in Smith itself.
 
 This document describes the destination. The [README](../README.md) describes
 what works today. The [constitution](../.specify/memory/constitution.md) governs
-Smith, the [architecture](architecture.md) records implementation decisions,
-and [research notes](engineering-research.md) explain the evidence and gaps.
+Smith. The [architecture](architecture.md) records implementation decisions and
+links the evidence behind them.
 
 ## One feature from request to review
 
@@ -93,10 +93,10 @@ problems and explain disagreements or unresolved decisions. Verify every
 revised patch. Stop when the budget is spent or no progress is possible.
 A comment cannot expand the task or authorize a merge.
 
-Handle later reviews asynchronously in a separate follow-up. The
-[workflow review](feature-workflow-review.md) distinguishes today's
-local review from this proposed GitHub follow-up. Trigger timing and the
-correction budget still need a decision.
+Handle later reviews asynchronously. A hosted review can arrive after the
+worker exits. Recheck the author, head and authorization before acting on
+a comment. Deduplicate events and account for earlier CI cycles. A trigger
+that requires a ready PR would deadlock a draft waiting for review.
 
 ## Learn from actual work
 

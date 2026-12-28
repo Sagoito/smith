@@ -9,7 +9,7 @@ Use the existing assessment summary. A schema change or permanent knowledge
 store is unnecessary for observations tied to one base. The engineer can
 reject a bad observation. The independent reviewer sees fresh evidence.
 
-The [earlier workflow assessment](../../docs/feature-workflow-review.md)
+The [verification rules](../../docs/architecture.md#trust-boundary)
 explains why a correct display patch can still require review. The previous
 verification proposal on branch `codex/005-verify-behavior` at `b6658e1`
 addresses that separate problem. Keep the gates unchanged for this trial.
