@@ -4,11 +4,11 @@ Use GoReleaser v2.20.6 and the Go version in `go.mod`, from the
 repository root. With the tools already available, run:
 
 ```sh
-goreleaser check
-bash scripts/package.sh snapshot
+make snapshot
 ```
 
-Snapshot mode skips publication and does not require a Git tag or release
+The packaging script runs `goreleaser check` before building. Snapshot mode
+skips publication and does not require a Git tag or release
 credentials. `--clean` removes previous output from the ignored `dist/`
 directory. A public release uses the same build and archive configuration,
 with a `v`-prefixed semantic version tag in place of the snapshot version.

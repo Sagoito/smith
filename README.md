@@ -27,10 +27,12 @@ and `resume`. This check needs no model credentials and starts no story.
 
 ## Run a story
 
-For a live run, install Make, Python 3 and an authenticated Codex CLI with
-sandbox support. Follow the [local walkthrough](docs/cli.md#run-a-story)
-to install verification tools with `make tools` and run the sample story.
-Verification needs network access to download the vulnerability database.
+For a live run, add Make, Python 3 and an authenticated Codex CLI with
+workspace sandbox support. Use a clean checkout with Git, Go and the
+standard Unix shell tools on PATH. Follow the [local walkthrough](docs/cli.md#run-a-story)
+to cache Go modules, install the three verification tools with `make tools`
+and run the sample story. Smith downloads the Go vulnerability database
+before sandboxed verification.
 
 Live runs consume model usage. By default GPT-6 Luna assesses the story,
 GPT-6.2 Sol implements it and a fresh read-only session reviews it with

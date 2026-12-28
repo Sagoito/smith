@@ -5,8 +5,9 @@ before making changes. Run these commands from the repository root.
 
 ## Development setup
 
-For routine development, install Git, Make, Python 3 and the Go version in
-[go.mod](go.mod). Install the pinned verification tools once.
+Install Git, Make, Python 3 and the Go version in [go.mod](go.mod). The
+offline suite uses fake Codex and GitHub clients. The [quickstart](README.md#run-a-story)
+lists the additional requirements for live runs.
 
 ```sh
 make tools
@@ -29,6 +30,25 @@ tools are on PATH.
 export PATH="$HOME/.local/bin:$PATH"
 uv tool install --python 3.12 'git+https://github.com/github/spec-kit.git@v1.5.1'
 ```
+
+## Tooling and callers
+
+The [Makefile](Makefile) and [Verify workflow](.github/workflows/verify.yml)
+define the shared checks. The following scripts have distinct callers.
+
+| Caller | Entry points |
+| --- | --- |
+| [Smith probe runner](internal/orchestrator/probe.go) | Runs a selected base script in `testdata/smith/` with `python3 -I`. The two probes check Doctor and saved duration output. |
+| `make test` and `make quality` | Run `testdata/release/test_release.py`, `testdata/test_run_metrics.py` and `testdata/test_probes.py`. These exercise the release helper, metrics exporter and both probes against offline controls. |
+| `make quality` and CI | `testdata/verify-aggregate.sh` exercises success and failure cases for `scripts/verify-aggregate.sh`. CI uses the latter to enforce the six job results. |
+| [Daemon tests](cmd/smithd/worker_test.go) and [delivery tests](internal/orchestrator/delivery_test.go) | Use `testdata/delivery/gh` to simulate GitHub. |
+| [Release workflow](docs/release.md) | Linux CI installs GoReleaser with `scripts/install-goreleaser.sh`. `make snapshot` and release builds call `scripts/package.sh`, which checks the configuration and calls `scripts/check-release-assets.sh`. The release jobs call `scripts/release.py` for planning, proposal, selection and publication. |
+| [Optional metrics](docs/run-metrics.md) | An operator runs `scripts/run_metrics.py` after a trial. Only export approved summaries. |
+| [Spec Kit skills](.agents/skills/) | In `.specify/scripts/bash/`, specification, planning and task skills call `create-new-feature.sh`, `setup-plan.sh` and `setup-tasks.sh`. Other skills use `check-prerequisites.sh` or `resolve-template.sh`. These scripts source `common.sh`, which uses `markdown_sections.py` for template sections. |
+
+Release rehearsals also use Bash and GoReleaser. The optional release history
+check uses Node.js and npm. The release workflow and metrics exporter run
+outside Smith's agent sessions.
 
 ## Change how Smith works
 
