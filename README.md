@@ -13,9 +13,9 @@ See the [roadmap](docs/roadmap.md) for planned GitHub Actions support and
 
 ## Try it
 
-From the repository root, run `make doctor`. It checks whether Go, Git, Codex and
-Spec Kit are on PATH. It does not authenticate, start a model or change a repository.
-Use `make test` for the offline suite.
+From the repository root, run `make doctor` to check PATH for Go, Git and
+Codex. Doctor also reports whether the optional Spec Kit CLI is available.
+This command only checks paths. Use `make test` for the offline suite.
 
 Use `smith version` to identify a running binary when reporting a problem.
 A plain local build prints `smith dev (unknown)`. To embed release and commit
@@ -28,13 +28,11 @@ go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
 
 This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
 
-For a new machine, install Git, Make, Python 3, the Go version in [go.mod](go.mod), Codex CLI
-and uv. The Spec Kit project files are already checked in. Install the matching CLI
-and pinned verification tools once.
+For routine development on a new machine, install Git, Make, Python 3, the Go
+version in [go.mod](go.mod), and the Codex CLI. Install the pinned verification
+tools once.
 
 ```sh
-export PATH="$HOME/.local/bin:$PATH"
-uv tool install --python 3.12 'git+https://github.com/github/spec-kit.git@v1.5.1'
 make doctor
 make tools
 make verify
@@ -43,6 +41,14 @@ make verify
 Verification runs formatting, build, vet, tests, lint, reachable vulnerability
 analysis and a working-directory secret scan. The vulnerability database requires
 network access. Tools live in the ignored `.smith/bin/` directory.
+
+For substantial designs, the repository includes Spec Kit project files. With
+uv installed, run these commands to add the matching CLI.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+uv tool install --python 3.12 'git+https://github.com/github/spec-kit.git@v1.5.1'
+```
 
 ## Run a story
 
@@ -101,8 +107,8 @@ check already passing on the base stops the run. No selection skips this
 extra check.
 
 The [display check](testdata/smith/show_active_ms.py) exercises saved reports
-and looks for changes to a neighboring command. The [Doctor check](testdata/smith/doctor_missing_path.py)
-controls which tools are available. See the [probe contract](specs/008-behavior-probes/contracts/probe.md)
+and looks for changes to a neighboring command. The [historical Doctor check](testdata/smith/doctor_missing_path.py)
+exercises the original four-tool requirement. See the [probe contract](specs/008-behavior-probes/contracts/probe.md)
 before adding a check. Only enable reviewed scripts in trusted projects.
 
 Inspect the private report's Checks. Attempt zero describes the base.
