@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -61,7 +62,14 @@ if [ "$1" = sandbox ];then
   kill -9 "$PPID"
   exit
  fi
- shift 4
+ [ "$1 $2 $3" = "sandbox -P :workspace" ] || exit 2
+ shift 3
+ if [ "$(uname -s)" = Darwin ];then
+  [ "$1" = "--allow-unix-socket" ] && [ "$2" = "$TMPDIR" ] || exit 2
+  shift 2
+ fi
+ [ "$1" = "--" ] || exit 2
+ shift
  exec "$@"
 fi
 cat > "$HOME/input"
@@ -242,11 +250,7 @@ wait
 	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_LOG", marker)
 	t.Chdir(repo)
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", "https://github.com/Sagoito/smith.git"}, {"-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"}} {
-		if err := exec.Command("git", args...).Run(); err != nil {
-			t.Fatal(err)
-		}
-	}
+	initRepository(t)
 	cmd := exec.Command(exe, "-socket", socket)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -317,5 +321,20 @@ wait
 			t.Fatal(err)
 		}
 		return r.Outcome == "interrupted"
+	})
+	// Stop is visible before the worker finishes saving its report. Wait
+	// for its lock before TempDir removes the journal and report files.
+	waitFor(func() bool {
+		err := session.WithWorker(id, func(*session.Report) error {
+			t.Fatal("stopped session became runnable")
+			return nil
+		})
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return true
 	})
 }
