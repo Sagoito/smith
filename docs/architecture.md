@@ -279,6 +279,24 @@ the active process group. A stale JSON export cannot override the journal.
 The host reads GitHub issue context before assessment. Agent and sandbox
 processes inherit only allowlisted environment variables. Daemon verification
 materializes base Git blobs plus fingerprinted, policy-checked edits.
+The [source snapshot](../internal/sandbox/worktree/driver.go) has no Git
+metadata or ignored candidate files. Checks run there under the Codex
+workspace profile. A separate private scratch directory supplies `TMPDIR`,
+`HOME` and `XDG_CACHE_HOME` for temporary files, configuration and caches.
+
+On macOS, [SandboxIn](../internal/process/exec.go) grants Unix socket access
+only under that scratch directory for isolated `make` commands.
+[TestDaemonStop](../cmd/smithd/worker_test.go) creates its own temporary
+repository and binds a Unix socket under `TMPDIR` to test daemon shutdown.
+The grant excludes the operator's daemon socket and other host services.
+
+Run `codex sandbox --help` with the CLI on the daemon's PATH and look for
+`--allow-unix-socket`. This read-only check shows whether the CLI advertises
+the option. If it is missing, the sandbox can reject the command before
+`make verify` starts. Treat that startup failure as a host setup issue.
+Keep the run blocked, install a Codex CLI that supports the option, check
+the help again and rerun verification with the same sandbox and checks.
+
 The reviewer gets the base revision's common instructions, reviewer role
 and skills. Draft delivery retains the existing CI and evidence gates.
 The daemon never requests readiness or merge.
