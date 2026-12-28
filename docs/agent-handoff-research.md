@@ -27,7 +27,7 @@ evidence of automatic transfer between sessions.
 
 Smith's [assessor](../agents/assessor/instructions.md) already distinguishes
 material decisions from reversible choices. Keep that distinction. In the
-[original units story](evaluations/m1/stories/units.md), the team explicitly
+[original units story](../testdata/stories/units.md), the team explicitly
 left the unit undecided. Ask once. In the proposed feature, milliseconds
 are given. Inspect the saved duration and its callers immediately. For this
 small change, the engineer can plan the edit and regression check within
