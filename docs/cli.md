@@ -18,8 +18,8 @@ This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a serv
 ## Run a story
 
 Start at the root of a trusted Smith checkout on macOS or Linux. Install Git,
-Make, Python 3, the Go version in [go.mod](../go.mod) and Codex CLI. Run
-`make doctor` to check PATH. Smith can run a story without `specify`.
+Make, Python 3, the Go version in [go.mod](../go.mod) and Codex CLI.
+Smith can run a story without `specify`.
 Use an authenticated Codex CLI with sandbox support. A live run consumes
 model usage. Build the runner outside the target checkout, use a fresh clone
 and keep your story file outside the clone or committed. The clone needs its
