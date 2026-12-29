@@ -74,7 +74,7 @@ func TestInitRefusesSymlink(t *testing.T) {
 
 func TestInitBeforeDispatch(t *testing.T) {
 	home, repo := t.TempDir(), t.TempDir()
-	bin := filepath.Join(home, "smith")
+	bin := filepath.Join(t.TempDir(), "smith")
 	command(t, ".", "go", "build", "-o", bin, ".")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
