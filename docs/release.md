@@ -72,67 +72,49 @@ Use `make test` and `make verify` with Python 3 and the [contributor tools](../C
 runs the same additional rehearsal as the Linux CI job. Preinstall GoReleaser
 outside the Smith sandbox. No model or GitHub token is needed for these steps.
 
-To test proposal generation using the library version in the pinned action,
-install it outside the checkout. The fixture uses synthetic commits and a
-fake repository. It checks the initial feature, following fix and docs-only case.
+## Publish verified main pushes
 
-```sh
-tools=$(mktemp -d)
-npm install --prefix "$tools" --no-audit --ignore-scripts release-please@17.3.0
-NODE_PATH="$tools/node_modules" node testdata/release/history.cjs
-```
+The public `Sagoito/smith` repository publishes each successful push to
+`main` when `RELEASE_ENABLED` is `true`. Remove the variable to disable
+publication on subsequent runs. Review workflow changes before merging.
+The main workflow queues up to 100 pending runs. Pull requests run Verify
+with read-only access and cannot publish.
 
-## Activation requires an owner decision
+The planner requires all seven successful Verify jobs on the same push
+and attempt. The version is `v0.1.N`, where N is the number of commits
+reachable from that revision in a full checkout. This increases with
+each fast-forward of main and stays fixed on retries. The existing
+`v0.1.0` draft is separate.
 
-Only the public `Sagoito/smith` repository can publish. Review branch
-protection and require trusted changes to the workflow, release scripts and
-manifest. Without protection a direct writer can bypass the review convention.
-The built-in token needs permission to create PRs. The repository setting
-also permits approvals, which this workflow never performs. Review that tradeoff
-before enabling it. An alternative bot identity requires a separate code review.
-
-Only after approval, an owner can set the repository variable `RELEASE_ENABLED`
-to `true`. Remove the variable to disable subsequent runs. Inspect active runs
-and any partial draft before making further changes. No tag-triggered follow-up
-workflow is required.
-
-1. Squash eligible work with a conventional title such as `feat: identify builds`.
-   After Verify passes on main, Release Please opens or updates the proposal.
-   Approve any pending bot workflow runs and check the six jobs plus `verify`.
-2. Review the bot, branch, version and generated CHANGELOG.md. The first
-   proposal should be 0.1.0. Only the changelog and root manifest may change.
-   A human merges it. Keep main still until the push workflow finishes.
-3. The read-only package job builds the verified SHA using a local tag.
-   The publisher checks the public repository, main tip, human merge, tag,
-   notes and remote asset digests. It publishes the release
-   only after all five uploads match. It adds
-   `autorelease: tagged` and removes `autorelease: pending`.
+The read-only package job builds the four archives and checksums. The
+publisher checks the revision is still in main history, validates the
+bundle and creates a tag and draft for that exact SHA. It verifies all
+five remote asset digests before publishing. The release links to the
+source commit. A delayed run cannot replace a newer build as latest.
 
 ## Recover a stopped run
 
-Inspect the exact Verify run, attempt, release PR, main SHA, tag target and
-draft. For temporary failures with unchanged main, rerun failed jobs in that
-same run. If a verification job failed, rerun **all** jobs together so all
-seven results belong to one attempt. A draft records the original artifact
-ID. Even a full rerun uses that original bundle from the same run. Matching
-uploads are retained. Completed releases with identical bytes need no writes
-except outstanding label updates.
+Inspect the Verify run, attempt, SHA, tag and draft. For a transient
+failure, rerun all jobs in the same run so all seven successes belong
+to one attempt, even if only publication failed. A draft
+records the original artifact ID and retains matching uploads.
 
-Stop if main advanced, the bundle expired, permissions are missing, the tag
-is annotated or points elsewhere, or any asset, note or identity conflicts.
-Preserve the draft and have the owner inspect it. Never move a tag, replace
-an upload, delete a draft or clear a pending label just to unblock a retry.
+Stop if the revision is outside main, the bundle expired, permissions
+are missing or a tag, asset or release conflicts. Preserve the draft
+for inspection. Never move a tag or replace an upload to unblock a retry.
+If a later push changes workflow files, GitHub may require workflow
+write permission to release an older revision. Keep the token scoped
+and inspect the failed run.
 
 ## Public download check
 
-After a human-approved release, use a read-only checkout.
-Set `tag` to the reviewed version and `sha` to the full verified merge commit.
+From a clean checkout of the tagged revision, download the latest build
+and check the four archives and native binary.
 
 ```sh
+tag=$(gh release view --json tagName --jq .tagName)
+sha=$(git rev-parse "refs/tags/$tag^{commit}")
 downloads=$(mktemp -d)
 gh release download "$tag" --dir "$downloads"
 bash scripts/check-release-assets.sh "$tag" "$sha" "$downloads"
 ```
-
-Record the release URL, verified commit and native platform here. No live
-release has been tested yet.
