@@ -7,10 +7,6 @@ import re
 import subprocess
 import sys
 
-MANIFEST = ".release-please-manifest.json"
-BRANCH = "release-please--branches--main"
-PENDING = "autorelease: pending"
-TAGGED = "autorelease: tagged"
 BOT = "github-actions[bot]"
 
 
@@ -36,37 +32,17 @@ def current(sha):
     repo = api("")
     require(repo.get("full_name") == "Sagoito/smith" and repo.get("visibility") == "public",
             "Expected the public Sagoito/smith repository")
-    require(api("/git/ref/heads/main")["object"]["sha"] == sha, "Stale push")
+    tip = api("/git/ref/heads/main")["object"]["sha"]
+    if tip != sha:
+        # A newer push may have queued while this revision was being verified.
+        require(api(f"/compare/{sha}...{tip}")["status"] == "ahead", "Revision outside main")
 
 
-def version(value):
-    parts = value.split(".")
-    require(len(parts) == 3 and all(re.fullmatch("0|[1-9][0-9]*", p) for p in parts),
-            "Expected bare stable SemVer")
-    return tuple(map(int, parts))
-
-
-def proposal(sha, old, new, paths):
-    current(sha)
-    pulls = api(f"/commits/{sha}/pulls")
-    if old == new:
-        require(not any(p["head"]["ref"] == BRANCH for p in pulls),
-                "Release merge without a version change")
-        return None
-    require(version(new) > version(old) and (old != "0.0.0" or new == "0.1.0"),
-            "Unexpected version change")
-    require(set(paths) == {MANIFEST, "CHANGELOG.md"}, "Unexpected release changes")
-    require(len(pulls) == 1, "Expected a unique release proposal")
-    number = pulls[0]["number"]
-    pr = api(f"/pulls/{number}")
-    labels = {label["name"] for label in pr["labels"]}
-    require(pr["merged"] and pr["merge_commit_sha"] == sha
-            and pr["merged_by"]["type"] == "User"
-            and pr["base"]["ref"] == "main" and pr["head"]["ref"] == BRANCH
-            and pr["head"]["repo"]["full_name"] == "Sagoito/smith"
-            and pr["user"]["login"] == BOT and pr["title"] == "chore(main): release " + new
-            and labels.intersection({PENDING, TAGGED}), "Unrecognized release merge")
-    return number, labels
+def release_tag():
+    require(git("rev-parse", "--is-shallow-repository") == "false", "Incomplete history")
+    count = git("rev-list", "--count", "HEAD")
+    require(re.fullmatch(r"[1-9][0-9]*", count), "Invalid revision count")
+    return "v0.1." + count
 
 
 def digests(directory, tag):
@@ -146,14 +122,12 @@ def recheck_draft(tag, sha, notes, hashes, expected_id):
     return existing
 
 
-def publish(sha, tag, number, labels, notes, directory):
+def publish(sha, tag, notes, directory):
     hashes = digests(directory, tag)
     current(sha)
     tagged = check_tag(tag, sha)
     release, found = find_release(tag, sha, notes, hashes)
     require(not release or tagged, "Existing release without its tag")
-    if not release or release["draft"]:
-        require(PENDING in labels, "Proposal is no longer pending")
     if not tagged:
         current(sha)
         api("/git/refs", "POST", {"ref": "refs/tags/" + tag, "sha": sha})
@@ -171,16 +145,16 @@ def publish(sha, tag, number, labels, notes, directory):
             upload(tag, directory / name)
         found = recheck_draft(tag, sha, notes, hashes, release["id"])
         require(found == hashes.keys(), "Incomplete draft")
-        api("/releases/" + str(release["id"]), "PATCH", {"draft": False})
+        # A delayed run or retry must not displace a newer published build.
+        newer = any(int(match[1]) > int(tag.rsplit(".", 1)[1])
+                    for item in api("/releases?per_page=100")
+                    if not item["draft"] and not item["prerelease"]
+                    and (match := re.fullmatch(r"v0\.1\.([0-9]+)", item["tag_name"])))
+        api("/releases/" + str(release["id"]), "PATCH",
+            {"draft": False, "make_latest": "false" if newer else "true"})
     release, found = find_release(tag, sha, notes, hashes)
     require(release and not release["draft"] and found == hashes.keys()
             and check_tag(tag, sha), "Incomplete publication")
-    if TAGGED not in labels:
-        current(sha)
-        api(f"/issues/{number}/labels", "POST", {"labels": [TAGGED]})
-    if PENDING in labels:
-        current(sha)
-        api(f"/issues/{number}/labels/autorelease%3A%20pending", "DELETE")
 
 
 def git(*args):
@@ -204,35 +178,24 @@ def main(mode):
             and env["GITHUB_REF"] == "refs/heads/main" and env["GH_TOKEN"]
             and env["RELEASE_ENABLED"] == "true" and git("rev-parse", "HEAD") == sha,
             "Unauthorized release context")
-    old = "0.0.0"
-    if git("ls-tree", "--name-only", sha + "^", MANIFEST):
-        old = json.loads(git("show", sha + "^:" + MANIFEST))["."]
-    new = json.loads(Path(MANIFEST).read_text())["."]
-    paths = git("diff", "--name-only", sha + "^", sha).splitlines()
-    decision = proposal(sha, old, new, paths)
-    if mode == "plan":
+    current(sha)
+    tag = release_tag()
+    if mode in ("plan", "publish"):
         path = "/actions/runs/" + env["GITHUB_RUN_ID"]
         attempt = env["GITHUB_RUN_ATTEMPT"]
         verified(api(path), api(path + "/attempts/" + attempt + "/jobs")["jobs"], sha, int(attempt))
+    if mode == "plan":
         with open(env["GITHUB_OUTPUT"], "a") as out:
-            print("tag=" + ("v" + new if decision else ""), file=out)
-    elif mode == "propose":
-        require(not decision, "Expected ordinary push")
-    elif mode == "select":
-        require(decision and "v" + new == env["TAG"], "Unexpected release target")
-        artifact = select_artifact(env["TAG"], sha, env["GITHUB_RUN_ID"], env["ARTIFACT_ID"])
+            print("tag=" + tag, file=out)
+        return
+    require(tag == env["TAG"], "Unexpected release target")
+    artifact = select_artifact(tag, sha, env["GITHUB_RUN_ID"], env["ARTIFACT_ID"])
+    if mode == "select":
         with open(env["GITHUB_OUTPUT"], "a") as out:
             print("artifact=" + artifact, file=out)
     elif mode == "publish":
-        require(decision and "v" + new == env["TAG"], "Unexpected release target")
-        changelog = Path("CHANGELOG.md").read_text()
-        require(re.search(r"^## \[?" + re.escape(new) + r"\b", changelog, re.M),
-                "Missing changelog entry")
-        entry = changelog.split("## ", 1)[1]
-        entry = entry.split("\n## ", 1)[0].strip()
-        require(re.match(r"\[?" + re.escape(new) + r"\b", entry), "Stale changelog")
-        notes = "## " + entry + "\n\n<!-- artifact " + env["ARTIFACT_ID"] + " -->"
-        publish(sha, env["TAG"], *decision, notes, Path("assets"))
+        notes = f"Verified Smith build from https://github.com/Sagoito/smith/commit/{sha}\n\n<!-- artifact {artifact} -->"
+        publish(sha, tag, notes, Path("assets"))
     else:
         raise ValueError(mode)
 
