@@ -25,7 +25,7 @@ import (
 // Kill a real worker between implementation and verification. All network
 // protocols are disabled. The host adapters talk to a local bare remote.
 func TestWorkerRecovery(t *testing.T) {
-	config, err := os.ReadFile("../../smith.yaml")
+	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,10 @@ esac
 set -e
 [ -z "$GH_CONFIG_DIR$XDG_CONFIG_HOME$GH_TOKEN$GITHUB_TOKEN" ]
 if [ "$1" = sandbox ];then
+ if [ "${9-} ${10-}" = "go version" ] || [ "${9-} ${10-}" = "make tools" ];then
+  shift 4
+  exec "$@"
+ fi
  if [ ! -f "$FAKE_LOG" ];then
   touch "$FAKE_LOG"
   kill -9 "$PPID"
@@ -280,11 +284,62 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	if blocked.Outcome != "needs_review" || !strings.Contains(blocked.Reason, "smith.yaml") || len(blocked.Attempts) != 0 || len(blocked.Checks) != 0 || len(blocked.Delivery.Cycles) != 0 {
 		t.Fatalf("recovered policy edit got %s, %q, %d model calls, %d checks and %d cycles", blocked.Outcome, blocked.Reason, len(blocked.Attempts), len(blocked.Checks), len(blocked.Delivery.Cycles))
 	}
+
+	// A failing setup must stop the worker before any model or publication.
+	write("smith.yaml", string(config)+"setup: [[make, tools]]\n")
+	write("Makefile", "tools:\n\t@echo PRIVATE >&2\n\t@exit 1\nverify:\n\t@true\n")
+	command("add", "smith.yaml", "Makefile")
+	command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "failed setup")
+	failed, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start(failed.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	failed, err = session.Show(failed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed.Outcome != "failed" || !strings.Contains(failed.Reason, "setup[1]") || strings.Contains(failed.Reason, "PRIVATE") || len(failed.Attempts) != 0 || failed.Candidate != "" || len(failed.Delivery.Cycles) != 0 {
+		t.Fatalf("setup failure got %+v", failed)
+	}
+	if got := command("--git-dir="+remote, "branch", "--list", failed.Delivery.Branch); got != "" {
+		t.Fatalf("failed setup published %q", got)
+	}
+
+	// A failed preparation on recovery must keep the retained candidate's
+	// recorded paths. The current directory is still the clean source checkout.
+	recovering, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovering.Candidate = filepath.Join(recovering.Dir(), "candidate")
+	command("worktree", "add", "--detach", recovering.Candidate, recovering.BaseCommit)
+	write(filepath.Join(recovering.Candidate, "README.md"), "Updated docs")
+	recovering.LastStage = "implementation"
+	recovering.ChangedPaths = []string{"README.md"}
+	recovering.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable"}, Iteration: 1, Before: []int{0}}
+	if err := recovering.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start(recovering.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	retained, err := session.Show(recovering.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retained.Outcome != "failed" || retained.Candidate != recovering.Candidate || len(retained.ChangedPaths) != 1 || retained.ChangedPaths[0] != "README.md" || len(retained.Attempts) != 0 || len(retained.Delivery.Cycles) != 0 {
+		t.Fatalf("failed recovery got %+v", retained)
+	}
 }
 
 // Exercise the actual listener and the independently running host worker.
 func TestDaemonStop(t *testing.T) {
-	config, err := os.ReadFile("../../smith.yaml")
+	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +365,16 @@ func TestDaemonStop(t *testing.T) {
 	}
 	marker := filepath.Join(home, "child")
 	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(`#!/bin/sh
+if [ "$1" = sandbox ];then
+ if [ "${9-} ${10-}" = "make tools" ];then
+  sleep 30 &
+  echo "$!" > "$FAKE_LOG"
+  wait
+  exit
+ fi
+ shift 4
+ exec "$@"
+fi
 sleep 30 &
 echo "$!" > "$FAKE_LOG"
 wait
@@ -322,6 +387,9 @@ wait
 	t.Setenv("FAKE_LOG", marker)
 	t.Chdir(repo)
 	if err := os.WriteFile("smith.yaml", config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("Makefile", []byte("verify:\n\t@true\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	initRepository(t)
@@ -363,52 +431,72 @@ wait
 		}
 	}
 	waitFor(func() bool { st, err := os.Stat(socket); return err == nil && st.Mode().Perm() == 0600 })
-	var resp map[string]string
-	if err := json.Unmarshal(request("POST", "", `{"repo":"Sagoito/smith","prompt":"update the docs"}`, 202), &resp); err != nil {
-		t.Fatal(err)
-	}
-	id := resp["session_id"]
-	waitFor(func() bool {
-		if report, err := session.Show(id); err == nil && report.Outcome != "running" {
-			t.Fatal(report.Reason)
+	for _, stage := range []string{"assessment", "setup"} {
+		if stage == "setup" {
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile("smith.yaml", append(config, []byte("setup: [[make, tools]]\n")...), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command("git", "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qam", "setup").CombinedOutput(); err != nil {
+				t.Fatalf("commit fixture: %v %s", err, out)
+			}
 		}
-		b, _ := os.ReadFile(marker)
-		return len(b) > 0
-	})
-	data, err := os.ReadFile(marker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil || pid <= 0 {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	request("POST", "/"+id+"/stop", "", 202)
-	waitFor(func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
-	if time.Since(start) > time.Second {
-		t.Fatal("slow group cancellation")
-	}
-	waitFor(func() bool {
-		var r session.Report
-		if err := json.Unmarshal(request("GET", "/"+id, "", 200), &r); err != nil {
+		var resp map[string]string
+		if err := json.Unmarshal(request("POST", "", `{"repo":"Sagoito/smith","prompt":"update the docs"}`, 202), &resp); err != nil {
 			t.Fatal(err)
 		}
-		return r.Outcome == "interrupted"
-	})
-	// Stop is visible before the worker finishes saving its report. Wait
-	// for its lock before TempDir removes the journal and report files.
-	waitFor(func() bool {
-		err := session.WithWorker(id, func(*session.Report) error {
-			t.Fatal("stopped session became runnable")
-			return nil
+		id := resp["session_id"]
+		waitFor(func() bool {
+			if report, err := session.Show(id); err == nil && report.Outcome != "running" {
+				t.Fatal(report.Reason)
+			}
+			b, _ := os.ReadFile(marker)
+			return len(b) > 0
 		})
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return false
-		}
+		data, err := os.ReadFile(marker)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return true
-	})
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || pid <= 0 {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		request("POST", "/"+id+"/stop", "", 202)
+		waitFor(func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
+		if time.Since(start) > time.Second {
+			t.Fatal("slow group cancellation")
+		}
+		waitFor(func() bool {
+			var r session.Report
+			if err := json.Unmarshal(request("GET", "/"+id, "", 200), &r); err != nil {
+				t.Fatal(err)
+			}
+			return r.Outcome == "interrupted"
+		})
+		// Stop is visible before the worker finishes saving its report. Wait
+		// for its lock before TempDir removes the journal and report files.
+		waitFor(func() bool {
+			err := session.WithWorker(id, func(*session.Report) error {
+				t.Fatal("stopped session became runnable")
+				return nil
+			})
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return false
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return true
+		})
+		r, err := session.Show(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stage == "setup" && (r.LastStage != "setup" || !strings.Contains(r.Reason, "setup") || len(r.Attempts) != 0 || r.Candidate != "" || len(r.Delivery.Cycles) != 0) {
+			t.Fatalf("stopped setup: stage %q, reason %q, calls %d, candidate %q, cycles %d", r.LastStage, r.Reason, len(r.Attempts), r.Candidate, len(r.Delivery.Cycles))
+		}
+	}
 }

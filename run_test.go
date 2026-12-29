@@ -86,7 +86,7 @@ func TestRun(t *testing.T) {
 			tmp := t.TempDir()
 			repo := filepath.Join(tmp, "repo")
 			command(t, tmp, "git", "init", "-q", repo)
-			put(t, filepath.Join(repo, "smith.yaml"), string(read(t, "smith.yaml")))
+			put(t, filepath.Join(repo, "smith.yaml"), string(read(t, "testdata/smith.yaml")))
 			for file, body := range map[string]string{"Makefile": "verify:\n\t@true\n", "README.md": "hello", "go.mod": "module demo\n\ngo 1.24\n", "main.go": `package main
 import "fmt"
 func main(){fmt.Println("Usage: smith doctor")}`} {

@@ -31,8 +31,8 @@ For a live run, add Make, Python 3 and an authenticated Codex CLI with
 workspace sandbox support. Use a clean checkout with Git, Go and the
 standard Unix shell tools on PATH. Follow the [local walkthrough](docs/cli.md#run-a-story)
 to cache Go modules, install the three verification tools with `make tools`
-and run the sample story. Smith downloads the Go vulnerability database
-before sandboxed verification.
+and run the sample story. Smith executes setup in a disposable sandbox
+and downloads the Go vulnerability database before assessment.
 
 Both entry points require a committed [smith.yaml](smith.yaml). Smith
 validates the file from the pinned base before calling a model. A change

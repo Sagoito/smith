@@ -144,7 +144,8 @@ func latest(dir, id string) ([]byte, int64, error) {
 	var cursor int64
 	err = db.QueryRow(`SELECT CASE WHEN EXISTS(
  SELECT 1 FROM session_events WHERE session_id=?1 AND kind='stop')
- THEN json_set(payload_json,'$.Outcome','interrupted','$.Reason','stopped')
+ THEN json_set(payload_json,'$.Outcome','interrupted','$.Reason',
+   CASE WHEN json_extract(payload_json,'$.LastStage')='setup' THEN 'stopped during setup' ELSE 'stopped' END)
  ELSE payload_json END, (SELECT max(seq) FROM session_events WHERE session_id=?1)
  FROM session_events WHERE session_id=?1
  AND kind IN ('state','trigger') ORDER BY seq DESC LIMIT 1`, id).Scan(&data, &cursor)

@@ -5,6 +5,9 @@ tools and stored host credentials as [delivery](delivery.md).
 Build the daemon outside the checkout. The default socket lives under
 the user's configuration directory in `smith/smithd.sock`. To choose a
 shorter path in a private directory, start it with the following commands.
+The first two commands warm the Go module cache. Each worker prepares its
+own tools from the pinned base before assessment. A setup failure stops
+the run before model use or publication.
 
 ```sh
 go mod download

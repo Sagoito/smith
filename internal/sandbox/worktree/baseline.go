@@ -15,7 +15,10 @@ import (
 type baseline struct {
 	dir, goRoot string
 	hashes      map[string][32]byte
+	python      bool
 }
+
+var verificationTools = []string{"golangci-lint", "govulncheck", "gitleaks"}
 
 func digest(path string) ([32]byte, error) {
 	var sum [32]byte
@@ -31,19 +34,23 @@ func digest(path string) ([32]byte, error) {
 }
 
 func snapshot(ctx context.Context, dir, base string) (baseline, error) {
+	return snapshotTools(ctx, dir, base, ".smith/bin")
+}
+
+func snapshotTools(ctx context.Context, dir, base, toolDir string) (baseline, error) {
 	b := baseline{dir: dir, hashes: make(map[string][32]byte)}
 	root, err := process.Exec(ctx, "", "go", "env", "GOROOT")
 	if err != nil {
 		return b, fmt.Errorf("resolve Go toolchain: %w", err)
 	}
 	b.goRoot = strings.TrimSpace(string(root))
-	tools, err := os.ReadDir(".smith/bin")
+	tools, err := os.ReadDir(toolDir)
 	if err != nil && !os.IsNotExist(err) {
 		return b, err
 	}
 	names := []string{"Makefile"}
 	for _, file := range tools {
-		names = append(names, filepath.Join(".smith/bin", file.Name()))
+		names = append(names, filepath.Join(toolDir, file.Name()))
 	}
 	for _, name := range names {
 		st, err := os.Lstat(name)
@@ -59,10 +66,14 @@ func snapshot(ctx context.Context, dir, base string) (baseline, error) {
 		if err != nil {
 			return b, err
 		}
-		if name == "Makefile" && strings.Contains(string(data), "$(BIN)/golangci-lint") {
-			for _, tool := range []string{"golangci-lint", "govulncheck", "gitleaks"} {
-				if _, err = os.Stat(".smith/bin/" + tool); err != nil {
-					return b, fmt.Errorf("install verification tools with make tools")
+		if name == "Makefile" {
+			b.python = strings.Contains(string(data), "python3")
+			for _, tool := range verificationTools {
+				if !strings.Contains(string(data), "$(BIN)/"+tool) {
+					continue
+				}
+				if _, err = os.Stat(filepath.Join(toolDir, tool)); err != nil {
+					return b, fmt.Errorf("install %s with make tools", tool)
 				}
 			}
 		}

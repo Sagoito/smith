@@ -2,7 +2,7 @@
 
 This is the onboarding contract from [#25](https://github.com/Sagoito/smith/issues/25).
 The [current host](../../../docs/architecture.md#pinned-configuration) validates
-the file against its existing policy. Issues #27–#29 cover the remaining
+the file against its existing policy. Issues #28–#29 cover the remaining
 execution stages below.
 
 ## Smith example
@@ -19,7 +19,8 @@ verify:
 ```
 
 The example assumes a trusted Smith checkout and an approved Go toolchain.
-Setup populates the module cache and installs the pinned verification tools.
+The operator preloads the Go modules. Setup uses that offline cache and
+installs the pinned verification tools in a disposable workspace.
 The host supplies the vulnerability database outside the verification sandbox.
 A ready runner can reuse prepared dependencies under the same policy.
 The full gate must run on each required revision.

@@ -9,6 +9,7 @@ const ConfigFile = "smith.yaml"
 // Sandbox owns one candidate. Destroy releases transient resources and
 // restores the original checkout, retaining the candidate for human review.
 type Sandbox interface {
+	Prepare(ctx context.Context, dir, base string, setup [][]string) error
 	Provision(ctx context.Context, dir, base string) (string, error)
 	Execute(ctx context.Context, scratch, name string, args ...string) (Output, error)
 	Diff(context.Context) ([]string, string, error)

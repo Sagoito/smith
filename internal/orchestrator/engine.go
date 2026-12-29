@@ -24,5 +24,6 @@ type Engine struct {
 type run struct {
 	Engine
 	probeName string
+	setup     [][]string
 	*session.Report
 }

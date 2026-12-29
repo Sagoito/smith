@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,15 +28,31 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 
 // SandboxIn makes a disposable source directory the sandbox workspace.
 func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, error) {
+	return sandboxIn(ctx, dir, goRoot, scratch, "", name, args...)
+}
+
+// Setup uses a private build cache and an offline proxy backed by the
+// operator's preloaded Go modules. No user Go configuration is needed.
+func Setup(ctx context.Context, dir, goRoot, scratch, modules, name string, args ...string) ([]byte, error) {
+	return sandboxIn(ctx, dir, goRoot, scratch, modules, name, args...)
+}
+
+func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules, name string, args ...string) ([]byte, error) {
 	const marker = "smith-check-started\n"
 	command := []string{"sandbox", "-P", ":workspace"}
 	// On macOS the daemon's integration test binds a Unix socket under
 	// TMPDIR. Grant only the disposable verification directory, never
 	// the operator's socket or a host service.
-	if runtime.GOOS == "darwin" && dir != "" && name == "make" {
+	if runtime.GOOS == "darwin" && dir != "" && name == "make" && modules == "" {
 		command = append(command, "--allow-unix-socket", scratch)
 	}
-	command = append(command, "--", "/bin/sh", "-c", `printf 'smith-check-started\n'; exec "$@"`, "smith-check", name)
+	launcher := `printf 'smith-check-started\n'; exec "$@"`
+	if modules != "" {
+		// Only the startup marker and exit status leave setup. Avoid buffering
+		// arbitrary build output or exposing it through the run journal.
+		launcher += " >/dev/null 2>&1"
+	}
+	command = append(command, "--", "/bin/sh", "-c", launcher, "smith-check", name)
 	env := []string{
 		"TMPDIR=" + scratch,
 		"HOME=" + scratch,
@@ -44,7 +61,16 @@ func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...s
 	}
 	// Sandbox HOME is disposable. Keep the preloaded Go module cache
 	// visible for offline builds without exposing host configuration.
-	if os.Getenv("GOMODCACHE") == "" && os.Getenv("GOPATH") == "" && os.Getenv("HOME") != "" {
+	if modules != "" {
+		makePath, err := exec.LookPath("make")
+		if err != nil || !filepath.IsAbs(makePath) {
+			return nil, fmt.Errorf("missing trusted make executable")
+		}
+		env = append(env, "PATH="+filepath.Join(goRoot, "bin")+":"+filepath.Dir(makePath)+":/usr/bin:/bin")
+		proxy := url.URL{Scheme: "file", Path: filepath.Join(modules, "cache/download")}
+		env = append(env, "GOENV=off", "GOTOOLCHAIN=local", "GOPROXY="+proxy.String(),
+			"GOPATH="+filepath.Join(scratch, "go"), "GOCACHE="+filepath.Join(scratch, "cache"), "GOMODCACHE="+modules)
+	} else if os.Getenv("GOMODCACHE") == "" && os.Getenv("GOPATH") == "" && os.Getenv("HOME") != "" {
 		env = append(env, "GOMODCACHE="+filepath.Join(os.Getenv("HOME"), "go", "pkg", "mod"))
 	}
 	out, err := execute(ctx, dir, nil, env, "codex", append(command, args...)...)

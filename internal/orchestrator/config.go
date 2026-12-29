@@ -14,7 +14,7 @@ import (
 
 // Validate the pinned file before dispatch. The current runner supports
 // only its existing verification gate. A declaration cannot replace it.
-func validateConfig(data []byte, readSkill func(string) ([]byte, error)) error {
+func (r *run) validateConfig(data []byte, readSkill func(string) ([]byte, error)) error {
 	if !utf8.Valid(data) {
 		return errors.New("smith.yaml: save the file as UTF-8")
 	}
@@ -48,6 +48,11 @@ func validateConfig(data []byte, readSkill func(string) ([]byte, error)) error {
 	for _, stage := range []string{"setup", "baseline", "verify"} {
 		if err := checkCommands(stage, fields[stage]); err != nil {
 			return err
+		}
+	}
+	if setup := fields["setup"]; setup != nil {
+		if err := setup.Decode(&r.setup); err != nil {
+			return errors.New("smith.yaml: use a list of setup argument lists")
 		}
 	}
 	return checkKnowledge(fields["knowledge"], readSkill)

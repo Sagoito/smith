@@ -22,16 +22,17 @@ Make, Python 3, the Go version in [go.mod](../go.mod) and Codex CLI.
 Smith can run a story without `specify`.
 Use an authenticated Codex CLI with sandbox support. A live run consumes
 model usage. Build the runner outside the target checkout, use a fresh clone
-and keep your story file outside the clone or committed. The clone needs its
-own verification tools.
+and keep your story file outside the clone or committed.
 
 The base commit must contain a regular [smith.yaml](../smith.yaml) file at
 the repository root. See the [version 1 contract](../specs/015-smith-yaml/contracts/smith-yaml.md).
 The current host accepts only the existing `make verify` gate for both
-check lists and the setup commands shown in the example. Install tools
-before the run. Smith validates declarations before assessment and runs
-its existing candidate gate. Automatic setup and baseline execution are
-separate implementation steps.
+check lists and the setup commands shown in the example. Warm the Go
+module cache with the commands below. Smith runs setup in a disposable
+copy of the pinned tree before assessment, using an offline module proxy
+and private build cache. It retains only the approved verification tools
+for this run. A failed step stops the run before any model call. The
+mandatory baseline is the next implementation step in issue #28.
 
 ```sh
 demo=$(mktemp -d) || exit 1

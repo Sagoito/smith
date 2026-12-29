@@ -14,7 +14,7 @@ import (
 )
 
 func TestDelivery(t *testing.T) {
-	config, err := os.ReadFile("../../smith.yaml")
+	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
