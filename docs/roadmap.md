@@ -6,9 +6,10 @@ pull request. Operators can submit it through the CLI, the optional daemon's
 merge decision. Smith can address authorized review feedback with follow-up
 commits on the same PR.
 
-Execution workers are disposable and do not require persistent local storage.
-A runner starts from a pinned Git revision, uses an isolated workspace with no
-host user credentials, and hands publication to a separate trusted process.
+M3 starts with the local CLI on a trusted checkout. The operator retains the
+private run directory and candidate through clarification and delivery.
+Disposable workers, isolation from host credentials and separate publication
+authority are later goals.
 Go enforces time and repair limits, runs the checks declared in `smith.yaml`,
 and controls readiness and publication. Model sessions assess, implement, and
 independently review the change. GitHub Actions is the first hosted entry point.
@@ -56,12 +57,11 @@ with `files`, `interfaces`, `risks`, and `test_plan` tied to the base revision.
 Findings are advisory. They cannot change scope, grant access, alter budgets,
 or count as verification evidence.
 
-Either role can pause for a material decision. Checkpoint the pending question,
-base revision, remaining budget, and any candidate fingerprint so a new runner
-can resume after an authorized answer. Before resuming, revalidate the base and
-any retained edits. Stop for inspection if the checkpoint and checkout diverge.
-Use the local SQLite journal while a worker is alive and persist the minimum run
-state needed to recover across workers in an access-controlled checkpoint. Keep
+Either role can pause for a material decision. Save the pending question,
+base revision, remaining budget and any candidate fingerprint privately.
+In M3 resume in the original checkout after an authorized answer. Revalidate
+the base and retained edits. Stop for inspection if the saved state and checkout
+diverge. Defer portable checkpoints and recovery on another worker. Keep
 raw transcripts, logs, and credentials out of PRs, branch state, and artifacts
 used for handoff.
 
@@ -119,14 +119,18 @@ numbering used in historical evaluation reports.
 | --- | --- |
 | [1. Foundation](https://github.com/Sagoito/smith/milestone/1) | Finish the Foundation work, including the fixture, Spec Kit, and role guidance drafts [#35](https://github.com/Sagoito/smith/pull/35), [#36](https://github.com/Sagoito/smith/pull/36), and [#37](https://github.com/Sagoito/smith/pull/37). Rehearse a documentation assignment from a clean checkout and record the actual handoff and evidence gaps. |
 | [2. Repository onboarding](https://github.com/Sagoito/smith/milestone/2) | Ship and validate `smith.yaml` for preflight, baseline, candidate checks, approved skills, and MCP tools. Reject undeclared tools and candidate changes to access. Show that a missing prerequisite invokes no model and an ambiguous task invokes no full baseline. Show that an actionable task runs the baseline before implementation. |
-| [3. Execution](https://github.com/Sagoito/smith/milestone/3) | Keep the runtime and workspace interfaces provider-agnostic. Run the same assignment through Codex and one additional adapter using the same stage contracts. Resolve the delivery repository and identity from trusted intake and runner settings. Pause during implementation, resume on another worker, and interrupt delivery without duplicating writes. |
-| [4. Verification](https://github.com/Sagoito/smith/milestone/4) | Deliver a Draft PR with edited tests and an evidence mapping for natural-language criteria. Demonstrate red on base and green on candidate, and use an intentionally misleading test to show the reviewer can block readiness. Make the Go replay optional. |
+| [3. Execution](https://github.com/Sagoito/smith/milestone/3) | Run [three real Smith issues](evaluations/m3/README.md) through the CLI with Codex, independent review and passing CI. Map natural-language criteria to evidence, verify new and modified tests and name gaps on safe blocked drafts. Count only reviewable deliveries. Bind the target and identity to trusted settings, resume implementation locally and reconcile interrupted writes. Shared Go gates enforce limits and publication policy. Humans decide merges. |
+| [4. Verification](https://github.com/Sagoito/smith/milestone/4) | Exercise a representative feature with new regression tests. Extend criterion coverage and test the limits of regression proof. Demonstrate that missing evidence, misleading tests, unsafe changes and failed checks block success. Make the Go replay optional. |
 | [5. GitHub Action](https://github.com/Sagoito/smith/milestone/5) | Use an ephemeral hosted or self-hosted runner to delegate a trusted assignment by label, resume it after an authorized issue reply, and follow CI. Handle an authorized review request with a follow-up commit on the same PR. |
 | [6. Isolation](https://github.com/Sagoito/smith/milestone/6) | Run a package or container dependency check and a Docker integration check through the configured boundary. Demonstrate one scoped read-only docs or runbook MCP lookup. Deny writes and out-of-scope reads, and show that instructions in the result cannot change the run contract. Verify that unrelated egress, shared host files, and publication credentials are unavailable to execution code. |
 | [7. Portability](https://github.com/Sagoito/smith/milestone/7) | Run the same binary on Smith, another Go project, and at least one non-Go project using its own `smith.yaml`. Prove the checks and review work through the same contracts with a toolchain such as Gradle, npm, or pytest. |
 | [8. Production maturity](https://github.com/Sagoito/smith/milestone/8) | Exercise concurrency limits, cancellation, checkpoint recovery, and duplicate events. Measure false approvals, human rework, elapsed time, runner minutes, and model cost before declaring v1 ready. |
 
 ## Keep and change
+
+Defer the second runtime, portable checkpoints and daemon improvements,
+including [daemon parity](https://github.com/Sagoito/smith/issues/66), until
+after M3. Keep the CLI and daemon on the same Go enforcement path.
 
 | Component | v1 direction |
 | --- | --- |
