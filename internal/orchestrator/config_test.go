@@ -30,7 +30,7 @@ func TestConfigBeforeAssessment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(filepath.Join(home, "codex"), "#!/bin/sh\nexit 1\n")
+	write(filepath.Join(home, "codex"), "#!/bin/sh\n[ \"$1\" = sandbox ] || exit 1\nshift 4\nexec \"$@\"\n")
 	story := filepath.Join(home, "story.md")
 	write(story, "Update docs\n## Acceptance criteria\n- README.md contains \"Go\"")
 	command := func(args ...string) {
@@ -141,9 +141,10 @@ func TestConfigBeforeAssessment(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("skills/code-review/SKILL.md", "Review the proposed change.")
+	write("Makefile", "verify:\n\t@true\n")
 	approved := valid + "knowledge: {skills: [{name: code-review, roles: [reviewer]}]}\n"
 	write("smith.yaml", approved+strings.Repeat(" ", 65536-len(approved)))
-	command("add", "smith.yaml", "skills/code-review/SKILL.md")
+	command("add", "smith.yaml", "skills/code-review/SKILL.md", "Makefile")
 	command("-c", "user.name=Tests", "-c", "user.email=t@example.org", "commit", "-qm", "valid")
 	report, err = engine.Start(t.Context(), story, false)
 	if err != nil || report.Outcome != "declined" || model.calls != 1 {

@@ -63,6 +63,16 @@ its existing verification gate and stops for human review if a candidate
 edits the configuration. Recovery compares the file with the pinned blob
 even when Git index flags hide the edit.
 
+[Workspace preparation](../internal/sandbox/worktree/setup.go) runs the
+declared commands in order in a Git-free copy of the base. The sandbox
+uses the preloaded Go module cache as an offline proxy and keeps build
+outputs private. Smith checks the source view after each command and
+retains only the three approved tools from `.smith/bin`. With no setup
+commands, it checks sandbox startup and uses the installed tools. It
+downloads the vulnerability database outside the sandbox when required.
+Preparation shares the active deadline and stops before assessment on
+failure. A resumed run prepares a fresh workspace from the same base.
+
 ## What we learned from other systems
 
 | Evidence | Decision for this project |

@@ -72,13 +72,18 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 			story, err = parse(r.Story)
 		}
 		if err == nil {
+			err = r.prepare(ctx)
+		}
+		if err == nil {
 			if err = r.Save(); err == nil {
 				err = r.perform(ctx, story)
 			}
 		}
 	}
 	r.ActiveElapsed += time.Since(start)
-	if err != nil && r.LastStage != "intake" {
+	// Setup runs before Provision. On recovery the working directory is
+	// still the source checkout, so its diff cannot describe the candidate.
+	if err != nil && r.LastStage != "intake" && r.LastStage != "setup" {
 		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		if paths, _, e := r.Sandbox.Diff(cleanup); e == nil {
 			r.ChangedPaths = paths
@@ -101,6 +106,10 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 	case err != nil:
 		r.Outcome = "failed"
 		r.Reason = err.Error()
+	}
+	if r.LastStage == "setup" && err != nil {
+		r.Reason = err.Error()
+		r.NextAction = "Check the approved toolchain, sandbox and prepared dependencies before starting a new run."
 	}
 	if r.Outcome == "needs_clarification" {
 		r.Deadline = time.Time{}
@@ -138,7 +147,7 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 	if err != nil {
 		return err
 	}
-	if err := validateConfig(data, func(path string) ([]byte, error) {
+	if err := r.validateConfig(data, func(path string) ([]byte, error) {
 		return r.Sandbox.Blob(ctx, r.BaseCommit+":"+path)
 	}); err != nil {
 		return err
@@ -150,6 +159,29 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 		return r.target(ctx)
 	}
 	return nil
+}
+
+func (r *run) prepare(ctx context.Context) error {
+	stage := r.LastStage
+	r.LastStage = "setup"
+	// A stop must identify setup even if the worker has not yet returned.
+	// Keep the previous checkpoint on recovery so delivery is never replayed.
+	if stage == "intake" {
+		if err := r.Save(); err != nil {
+			return err
+		}
+	}
+	if err := r.Record("intent", "prepare workspace at "+r.BaseCommit); err != nil {
+		return err
+	}
+	if err := r.Sandbox.Prepare(ctx, r.Dir(), r.BaseCommit, r.setup); err != nil {
+		return err
+	}
+	if err := r.clean(ctx); err != nil {
+		return fmt.Errorf("setup: checkout changed, restart from the pinned base: %w", err)
+	}
+	r.LastStage = stage
+	return r.Record("output", "workspace prepared at "+r.BaseCommit)
 }
 
 func (r *run) perform(ctx context.Context, s Story) error {

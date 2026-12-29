@@ -31,3 +31,9 @@ validation in #26. All three stories must be covered before adoption.
 - [x] T008 Read the configuration from the pinned tree in internal/sandbox/worktree/sources.go and validate it in internal/orchestrator/config.go.
 - [x] T009 Protect the root file in internal/orchestrator/baseline.go. Exercise a candidate override in run_test.go and a pinned daemon override in internal/orchestrator/config_test.go.
 - [x] T010 Supply smith.yaml and update the CLI and daemon fixtures. Document the host policy in docs/architecture.md.
+
+## Preparation · #27
+
+- [x] T011 Exercise ordered setup, a failed command, source mutation and cancellation before dispatch in internal/orchestrator/setup_test.go.
+- [x] T012 Prepare a disposable pinned source view in internal/sandbox/worktree/setup.go. Use an offline Go module proxy and private build cache in internal/process/exec.go.
+- [x] T013 Reject failed preparation before daemon publication in cmd/smithd/worker_test.go. Document cache preparation and failure handling in docs/cli.md and docs/smithd.md.

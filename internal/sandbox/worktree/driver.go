@@ -26,7 +26,7 @@ type Driver struct {
 func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
 	for _, tool := range []string{"git", "go", "make", "codex"} {
 		if _, err := exec.LookPath(tool); err != nil {
-			return "", "", err
+			return "", "", fmt.Errorf("preflight: install %s on the runner PATH", tool)
 		}
 	}
 	prefix, err := git(ctx, "rev-parse", "--show-prefix")
@@ -51,13 +51,17 @@ func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
 }
 
 func (d *Driver) Provision(ctx context.Context, dir, base string) (string, error) {
-	tmp, err := os.MkdirTemp(dir, "trusted-")
-	if err != nil {
-		return "", err
-	}
-	d.trusted, err = snapshot(ctx, tmp, base)
-	if err != nil {
-		return "", err
+	if d.trusted.dir == "" {
+		tmp, err := os.MkdirTemp(dir, "trusted-")
+		if err != nil {
+			return "", err
+		}
+		d.trusted, err = snapshot(ctx, tmp, base)
+		if err != nil {
+			return "", err
+		}
+	} else if base != d.base {
+		return "", fmt.Errorf("prepared base changed")
 	}
 	d.base = base
 	candidate := filepath.Join(dir, "candidate")

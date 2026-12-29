@@ -73,7 +73,7 @@ func TestResume(t *testing.T) {
 		tmp := t.TempDir()
 		f := &fixture{bin: bin, repo: filepath.Join(tmp, "checkout"), story: filepath.Join(tmp, "story.md"), log: filepath.Join(tmp, "log")}
 		command(t, tmp, "git", "init", "-q", f.repo)
-		put(t, filepath.Join(f.repo, "smith.yaml"), string(read(t, "smith.yaml")))
+		put(t, filepath.Join(f.repo, "smith.yaml"), string(read(t, "testdata/smith.yaml")))
 		put(t, filepath.Join(f.repo, "README.md"), "initial")
 		put(t, filepath.Join(f.repo, "Makefile"), "verify:\n\t@true\n")
 		command(t, f.repo, "git", "add", ".")

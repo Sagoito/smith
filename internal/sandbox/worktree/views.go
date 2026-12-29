@@ -27,11 +27,11 @@ type sourceViews struct {
 	base, edits sourceView
 }
 
-func captureViews(ctx context.Context, base, hash string) (sourceViews, error) {
-	v := sourceViews{sourceView{}, sourceView{}}
+func readBase(ctx context.Context, base string) (sourceView, int64, error) {
+	files := sourceView{}
 	raw, err := git(ctx, "ls-tree", "-rlz", base)
 	if err != nil {
-		return v, err
+		return nil, 0, err
 	}
 	// Bound the in-memory snapshot. Larger trees retain ordinary review.
 	var remaining int64 = 32 << 20
@@ -42,23 +42,32 @@ func captureViews(ctx context.Context, base, hash string) (sourceViews, error) {
 		meta, path, ok := strings.Cut(row, "\t")
 		fields := strings.Fields(meta)
 		if !ok || !fs.ValidPath(path) || len(fields) != 4 || fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") {
-			return v, fmt.Errorf("unsupported base entry %q", path)
+			return nil, 0, fmt.Errorf("unsupported base entry %q", path)
 		}
 		size, err := strconv.ParseInt(fields[3], 10, 64)
 		if err != nil || size < 0 || size > remaining {
-			return v, fmt.Errorf("source snapshot exceeds limit")
+			return nil, 0, fmt.Errorf("source snapshot exceeds limit")
 		}
 		remaining -= size
 		data, err := process.Exec(ctx, "", "git", "cat-file", "blob", fields[2])
 		if err != nil || int64(len(data)) != size {
-			return v, fmt.Errorf("cannot read original %q", path)
+			return nil, 0, fmt.Errorf("cannot read original %q", path)
 		}
 		mode := os.FileMode(0600)
 		if fields[0] == "100755" {
 			mode = 0700
 		}
-		v.base[path] = sourceFile{data, mode}
+		files[path] = sourceFile{data, mode}
 	}
+	return files, remaining, nil
+}
+
+func captureViews(ctx context.Context, base, hash string) (sourceViews, error) {
+	files, remaining, err := readBase(ctx, base)
+	if err != nil {
+		return sourceViews{}, err
+	}
+	v := sourceViews{files, sourceView{}}
 	_, got, err := scanChanges(ctx, func(path string, mode os.FileMode, r io.Reader) error {
 		if !fs.ValidPath(path) {
 			return fmt.Errorf("unsupported path %q", path)
@@ -127,8 +136,15 @@ func (v sourceView) write(dir string) error {
 }
 
 func (v sourceView) intact(dir string) bool {
+	return v.intactExcept(dir, "")
+}
+
+func (v sourceView) intactExcept(dir, generated string) bool {
 	count := 0
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && path == generated && d.IsDir() {
+			return fs.SkipDir
+		}
 		if err != nil || d.IsDir() {
 			return err
 		}

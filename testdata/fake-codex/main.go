@@ -30,7 +30,7 @@ func main() {
 		if strings.Join(os.Args[2:5], " ") != "-P :workspace --" {
 			panic("expected workspace sandbox")
 		}
-		if strings.Contains(os.Getenv("FAKE_STEPS"), "denied") {
+		if strings.Contains(os.Getenv("FAKE_STEPS"), "denied") && os.Args[len(os.Args)-1] != "version" {
 			os.Exit(1)
 		}
 		bin, err := exec.LookPath(os.Args[5])
