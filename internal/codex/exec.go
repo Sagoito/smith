@@ -71,15 +71,19 @@ func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt stri
 	if err != nil {
 		return r, err
 	}
-	var fields map[string]*string
-	if json.Unmarshal(b, &fields) != nil || json.Unmarshal(b, &r) != nil {
+	if json.Unmarshal(b, &r) != nil {
 		return r, fmt.Errorf("invalid Codex result")
 	}
 	if stage == "review" {
-		if len(fields) != 2 || strings.TrimSpace(r.Reason) == "" || (r.Decision != "approve" && r.Decision != "reject" && r.Decision != "uncertain") {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(b, &fields) != nil || len(fields) != 3 || r.Claims == nil || strings.TrimSpace(r.Reason) == "" || (r.Decision != "approve" && r.Decision != "reject" && r.Decision != "uncertain") {
 			return r, fmt.Errorf("invalid review response")
 		}
 		return r, nil
+	}
+	var fields map[string]*string
+	if json.Unmarshal(b, &fields) != nil {
+		return r, fmt.Errorf("invalid Codex result")
 	}
 	for _, key := range []string{"decision", "question", "proposal", "reason", "summary", "verification"} {
 		if fields[key] == nil {

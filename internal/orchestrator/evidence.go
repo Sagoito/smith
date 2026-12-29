@@ -1,12 +1,20 @@
 package orchestrator
 
 import (
+	"context"
+	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
+
+	"smith/internal/runtime"
+	"smith/internal/sandbox"
+	"smith/internal/session"
 )
 
-// Unknown criteria remain reviewable. Only bind full, literal assertions.
+// Only bind full, literal assertions. Review maps other criteria separately.
 var fileCriterion = regexp.MustCompile(`^([a-zA-Z0-9_./-]+) contains "([^"]+)"\.?$`)
 var helpCriterion = regexp.MustCompile(`^Help shows the example [“"]([^"”]+)[”"] exactly once\.?$`)
 
@@ -33,4 +41,256 @@ func (a assertion) matches(text string) bool {
 		return strings.Count(text, a.want) == 1
 	}
 	return a.want != "" && strings.Contains(text, a.want)
+}
+
+// Only the host chooses invocations. The reviewer can cite their results,
+// never supply commands or turn an aggregate suite exit into an observation.
+type cliGroup struct {
+	linked bool
+	args   [][]string
+}
+
+var cliChecks = []cliGroup{
+	{false, [][]string{
+		{"version", "--short"}, {"version"}, {"version", "extra"},
+		{"version", "--short", "extra"}, {"--help"}, {"doctor"},
+	}},
+	{true, [][]string{{"version", "--short"}, {"version"}}},
+}
+
+func (g cliGroup) command(attempt, index int) (string, string) {
+	id := fmt.Sprintf("%d-cli-%d", attempt, index+1)
+	command := "smith " + strings.Join(g.args[index], " ")
+	if g.linked {
+		id = fmt.Sprintf("%d-linked-%d", attempt, index+1)
+		command += " (go build -ldflags " + sandbox.LinkedFlags + ")"
+	}
+	return id, command
+}
+
+var testRequirement = regexp.MustCompile(`(?i)\btests?\b`)
+var namedCommand = regexp.MustCompile(`(?i)\bsmith\s+([a-z][a-z-]*|--help)\b`)
+
+// validObservation checks the catalog as well as the captured output.
+// CLI output cannot establish a test change or a different named command.
+func validObservation(c session.Check, obs runtime.Observation, criterion string, supported bool) bool {
+	if c.Observation == nil || *c.Observation != obs || c.Exit != obs.Exit || (obs.Stdout == "" && obs.Stderr == "") {
+		return false
+	}
+	for _, group := range cliChecks {
+		for i, args := range group.args {
+			id, command := group.command(c.Attempt, i)
+			if id != c.ID || command != c.Command {
+				continue
+			}
+			if !supported {
+				return true
+			}
+			if testRequirement.MatchString(criterion) {
+				return false
+			}
+			if named := namedCommand.FindStringSubmatch(criterion); named != nil && !strings.EqualFold(named[1], args[0]) {
+				return false
+			}
+			if args[len(args)-1] == "extra" {
+				return obs.Exit == 2
+			}
+			return obs.Exit == 0
+		}
+	}
+	return false
+}
+
+func (r *run) observeCLI(ctx context.Context, attempt int, hash string) error {
+	views, err := r.Sandbox.Capture(ctx, r.BaseCommit, hash)
+	if err != nil {
+		return err
+	}
+	for _, group := range cliChecks {
+		results, err := views.Observe(ctx, group.linked, group.args)
+		if err != nil {
+			return err
+		}
+		if len(results) != len(group.args) {
+			return fmt.Errorf("incomplete CLI observations")
+		}
+		for i, result := range results {
+			if !utf8.Valid(result.Stdout) || !utf8.Valid(result.Stderr) {
+				return fmt.Errorf("invalid CLI observation encoding")
+			}
+			id, command := group.command(attempt, i)
+			c := session.Check{
+				ID: id, Command: command, Attempt: attempt, Fingerprint: hash, Exit: result.Exit,
+				Observation: &runtime.Observation{CheckID: id, Exit: result.Exit, Stdout: string(result.Stdout), Stderr: string(result.Stderr)},
+			}
+			r.Checks = append(r.Checks, c)
+			if err := r.Record("output", c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func missingCoverage(criteria []string, hash string) []session.Coverage {
+	rows := make([]session.Coverage, len(criteria))
+	for i, text := range criteria {
+		rows[i] = session.Coverage{CriterionID: fmt.Sprintf("AC%d", i+1), Criterion: text, Fingerprint: hash, Outcome: "missing", PublicSummary: "Missing evidence"}
+	}
+	return rows
+}
+
+// coverage resolves references against host records. Literal and probe
+// evidence retains precedence, including a failed or inconclusive check.
+func (r *run) coverage(criteria []string, attempt int, hash string, claims []runtime.Claim) ([]session.Coverage, error) {
+	rows := missingCoverage(criteria, hash)
+	byID := make(map[string]*session.Coverage)
+	counts := make(map[string]int)
+	for i := range rows {
+		byID[rows[i].CriterionID] = &rows[i]
+		counts[rows[i].Criterion]++
+	}
+	checks := make(map[string]session.Check)
+	for _, c := range r.Checks {
+		if c.Attempt != attempt {
+			continue
+		}
+		if c.ID == "" || c.Fingerprint != hash || checks[c.ID].ID != "" {
+			return nil, fmt.Errorf("invalid or duplicate candidate check")
+		}
+		checks[c.ID] = c
+	}
+	open := make(map[string]bool)
+	seen := make(map[string]bool)
+	for _, e := range r.Evidence {
+		row := byID[e.CriterionID]
+		if row == nil || row.Criterion != e.Criterion {
+			return nil, fmt.Errorf("evidence does not match the original criterion")
+		}
+		if seen[e.CriterionID] && (e.Kind != "count" && e.Kind != "usage") {
+			return nil, fmt.Errorf("ambiguous evidence for %s", e.CriterionID)
+		}
+		seen[e.CriterionID] = true
+		if e.Kind == "" && e.Observed == "no trusted assertion" && e.CheckID == "" && bind(e.Criterion).kind == "" {
+			open[e.CriterionID] = counts[e.Criterion] == 1
+			continue
+		}
+		if e.CheckID == "" {
+			continue
+		}
+		c, ok := checks[e.CheckID]
+		if !ok || slices.Contains(row.CheckIDs, c.ID) || c.Observation != nil ||
+			(e.Kind != "probe" && e.Kind != bind(e.Criterion).kind) {
+			return nil, fmt.Errorf("invalid evidence reference for %s", e.CriterionID)
+		}
+		row.CheckIDs = append(row.CheckIDs, c.ID)
+		if e.Outcome == "verified" && !r.verifiedEvidence(e, c, attempt, hash, counts[e.Criterion]) {
+			return nil, fmt.Errorf("invalid host evidence for %s", e.CriterionID)
+		}
+		if e.Outcome == "failed" {
+			row.Outcome, row.PublicSummary = "contradicted", "Check contradicted the criterion"
+		} else if e.Outcome == "verified" && c.Exit == 0 && (len(row.CheckIDs) == 1 || row.Outcome == "supported") {
+			row.Outcome, row.PublicSummary = "supported", "Verified by host checks"
+		} else if row.Outcome != "contradicted" {
+			row.Outcome, row.PublicSummary = "missing", "Incomplete evidence"
+		}
+	}
+	for i := range rows {
+		row := &rows[i]
+		a := bind(row.Criterion)
+		if (a.kind == "count" || a.kind == "usage") && row.Outcome == "supported" &&
+			!slices.Equal(row.CheckIDs, []string{fmt.Sprintf("%d--h", attempt), fmt.Sprintf("%d---help", attempt)}) {
+			return nil, fmt.Errorf("incomplete help checks for %s", row.CriterionID)
+		}
+	}
+	var invalid error
+	claimCounts := make(map[string]int)
+	for _, claim := range claims {
+		claimCounts[claim.CriterionID]++
+	}
+	for _, claim := range claims {
+		row := byID[claim.CriterionID]
+		if row == nil || !open[claim.CriterionID] || claim.Fingerprint != hash || len(row.CheckIDs) != 0 || claimCounts[claim.CriterionID] != 1 {
+			invalid = fmt.Errorf("unknown, duplicate or stale criterion mapping")
+			continue
+		}
+		delete(open, claim.CriterionID)
+		if claim.Outcome == "missing" && len(claim.Observations) == 0 {
+			continue
+		}
+		if len(claim.Observations) == 0 || (claim.Outcome != "supported" && claim.Outcome != "contradicted") {
+			invalid = fmt.Errorf("invalid observation claim for %s", row.CriterionID)
+			continue
+		}
+		var ids []string
+		for _, obs := range claim.Observations {
+			c, ok := checks[obs.CheckID]
+			if !ok || slices.Contains(ids, obs.CheckID) || !validObservation(c, obs, row.Criterion, claim.Outcome == "supported") {
+				invalid = fmt.Errorf("unverified observation for %s", row.CriterionID)
+				ids = nil
+				break
+			}
+			ids = append(ids, c.ID)
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		row.CheckIDs = ids
+		row.Reviewed = true
+		row.Outcome = claim.Outcome
+		row.PublicSummary = "Reviewed CLI observations " + strings.Join(row.CheckIDs, ", ") + " (" + claim.Outcome + ")"
+	}
+	return rows, invalid
+}
+
+func (r *run) verifiedEvidence(e session.Evidence, c session.Check, attempt int, hash string, count int) bool {
+	if c.Exit != 0 {
+		return false
+	}
+	a := bind(e.Criterion)
+	switch e.Kind {
+	case "file":
+		return e.Reference == a.path && e.Expected == a.want && e.After > e.Before &&
+			c.Command == "read "+a.path && c.Diagnostic == "found "+a.want &&
+			strings.HasPrefix(c.ID, fmt.Sprintf("%d-file-", attempt))
+	case "count", "usage":
+		return e.Expected == a.want && e.Reference == c.Command && a.matches(c.Diagnostic) &&
+			!strings.HasPrefix(c.Diagnostic, "…")
+	case "probe":
+		return a.kind == "" && count == 1 && c.ID == fmt.Sprintf("%d-probe", attempt) &&
+			e.Observed != "" && r.probeObservations(attempt, hash)[e.Criterion] == e.Observed
+	}
+	return false
+}
+
+// requireCoverage recomputes the decision before publication or delivery recovery.
+func (r *run) requireCoverage(attempt int, hash string) error {
+	if err := r.requireChecks(attempt, hash); err != nil {
+		return err
+	}
+	p := r.Progress
+	if r.Review == nil || r.Review.Fingerprint != hash || r.Review.Decision != "approve" ||
+		p.Reviewer == nil || p.Reviewer.Decision != "approve" || p.ReviewHash != hash || p.Blocker != "" {
+		return fmt.Errorf("missing independent approval for the candidate")
+	}
+	story, err := parse(r.Story)
+	if err != nil {
+		return err
+	}
+	rows, err := r.coverage(story.Criteria, attempt, hash, p.Reviewer.Claims)
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(r.Coverage) {
+		return fmt.Errorf("missing criterion coverage")
+	}
+	for i, row := range rows {
+		saved := r.Coverage[i]
+		if row.Outcome != "supported" || row.Fingerprint != saved.Fingerprint || row.Criterion != saved.Criterion ||
+			row.CriterionID != saved.CriterionID || row.Outcome != saved.Outcome || row.PublicSummary != saved.PublicSummary || row.Reviewed != saved.Reviewed ||
+			!slices.Equal(row.CheckIDs, saved.CheckIDs) {
+			return fmt.Errorf("invalid criterion coverage for %s", row.CriterionID)
+		}
+	}
+	return nil
 }

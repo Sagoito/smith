@@ -11,5 +11,22 @@ type RuntimeAdapter interface {
 
 type Result struct {
 	Decision, Reason, Question, Proposal, Summary, Verification string
+	Claims                                                      []Claim          `json:"claims,omitempty"`
 	Tokens                                                      map[string]int64 `json:"-"`
+}
+
+// Claim cites host observations. The reviewer cannot introduce new checks.
+type Claim struct {
+	CriterionID  string        `json:"criterion_id"`
+	Fingerprint  string        `json:"fingerprint"`
+	Outcome      string        `json:"outcome"`
+	Observations []Observation `json:"observations"`
+}
+
+// Observation records the two streams and exit status of one host command.
+type Observation struct {
+	CheckID string `json:"check_id"`
+	Exit    int    `json:"exit"`
+	Stdout  string `json:"stdout"`
+	Stderr  string `json:"stderr"`
 }

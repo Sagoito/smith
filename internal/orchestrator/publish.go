@@ -13,7 +13,7 @@ func (r *run) commit(ctx context.Context, parent string) (string, error) {
 	if r.Review == nil || r.Review.Decision != "approve" {
 		return "", fmt.Errorf("missing independent approval")
 	}
-	if err := r.requireChecks(r.Progress.Iteration, r.Review.Fingerprint); err != nil {
+	if err := r.requireCoverage(r.Progress.Iteration, r.Review.Fingerprint); err != nil {
 		return "", err
 	}
 	tree, err := r.Sandbox.Tree(ctx, r.Dir(), r.BaseCommit, r.Review.Fingerprint)

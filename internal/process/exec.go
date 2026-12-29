@@ -17,7 +17,7 @@ import (
 
 // Exec gives the whole command tree the same cancellation boundary.
 func Exec(ctx context.Context, input string, name string, args ...string) ([]byte, error) {
-	return execute(ctx, "", strings.NewReader(input), nil, name, args...)
+	return execute(ctx, "", strings.NewReader(input), nil, nil, name, args...)
 }
 
 // Sandbox runs a verification command under the workspace profile. Require a
@@ -28,16 +28,42 @@ func Sandbox(ctx context.Context, goRoot, scratch, name string, args ...string) 
 
 // SandboxIn makes a disposable source directory the sandbox workspace.
 func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, error) {
-	return sandboxIn(ctx, dir, goRoot, scratch, "", name, args...)
+	return sandboxIn(ctx, dir, goRoot, scratch, "", nil, name, args...)
+}
+
+// Observe retains both streams, including stderr from a successful command.
+// Incomplete output cannot be used as evidence.
+func Observe(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, []byte, error) {
+	var streams capture
+	out, err := sandboxIn(ctx, dir, goRoot, scratch, "", &streams, name, args...)
+	return out, streams.stderr.buf.Bytes(), err
+}
+
+type capture struct{ stdout, stderr limitedBuffer }
+
+type limitedBuffer struct {
+	buf      bytes.Buffer
+	overflow bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	if remaining := 4096 - b.buf.Len(); n > remaining {
+		b.overflow = true
+		p = p[:remaining]
+	}
+	// bytes.Buffer.Write always returns a nil error.
+	_, _ = b.buf.Write(p)
+	return n, nil
 }
 
 // Setup uses a private build cache and an offline proxy backed by the
 // operator's preloaded Go modules. No user Go configuration is needed.
 func Setup(ctx context.Context, dir, goRoot, scratch, modules, name string, args ...string) ([]byte, error) {
-	return sandboxIn(ctx, dir, goRoot, scratch, modules, name, args...)
+	return sandboxIn(ctx, dir, goRoot, scratch, modules, nil, name, args...)
 }
 
-func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules, name string, args ...string) ([]byte, error) {
+func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules string, streams *capture, name string, args ...string) ([]byte, error) {
 	const marker = "smith-check-started\n"
 	command := []string{"sandbox", "-P", ":workspace"}
 	// On macOS the daemon's integration test binds a Unix socket under
@@ -73,7 +99,7 @@ func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules, name string, 
 	} else if os.Getenv("GOMODCACHE") == "" && os.Getenv("GOPATH") == "" && os.Getenv("HOME") != "" {
 		env = append(env, "GOMODCACHE="+filepath.Join(os.Getenv("HOME"), "go", "pkg", "mod"))
 	}
-	out, err := execute(ctx, dir, nil, env, "codex", append(command, args...)...)
+	out, err := execute(ctx, dir, nil, env, streams, "codex", append(command, args...)...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -89,10 +115,10 @@ func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules, name string, 
 
 // IndexGit isolates publication from both worktree indexes.
 func IndexGit(ctx context.Context, index string, input io.Reader, args ...string) ([]byte, error) {
-	return execute(ctx, "", input, []string{"GIT_INDEX_FILE=" + index, "GIT_TERMINAL_PROMPT=0"}, "git", args...)
+	return execute(ctx, "", input, []string{"GIT_INDEX_FILE=" + index, "GIT_TERMINAL_PROMPT=0"}, nil, "git", args...)
 }
 
-func execute(ctx context.Context, dir string, input io.Reader, env []string, name string, args ...string) ([]byte, error) {
+func execute(ctx context.Context, dir string, input io.Reader, env []string, streams *capture, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Stdin = input
@@ -107,7 +133,18 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 		}
 	}
 	cmd.Env = append(cmd.Env, env...)
-	out, err := cmd.Output()
+	var out []byte
+	var err error
+	if streams == nil {
+		out, err = cmd.Output()
+	} else {
+		cmd.Stdout, cmd.Stderr = &streams.stdout, &streams.stderr
+		err = cmd.Run()
+		out = streams.stdout.buf.Bytes()
+		if streams.stdout.overflow || streams.stderr.overflow {
+			err = fmt.Errorf("observation output exceeded limit")
+		}
+	}
 	if ctx.Err() != nil {
 		return out, ctx.Err()
 	}
@@ -116,5 +153,5 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, nam
 
 // WithEnv runs a host command with explicit environment additions.
 func WithEnv(ctx context.Context, input string, env []string, name string, args ...string) ([]byte, error) {
-	return execute(ctx, "", strings.NewReader(input), env, name, args...)
+	return execute(ctx, "", strings.NewReader(input), env, nil, name, args...)
 }

@@ -138,12 +138,21 @@ func (r *run) verify(ctx context.Context, s Story, checks []assertion, n int) er
 		return err
 	}
 	r.ChangedPaths = paths
+	r.Coverage = missingCoverage(s.Criteria, hash)
 	if r.Dir() != "" {
 		if err := r.Save(); err != nil {
 			return err
 		}
 	}
-	if err := r.checkCandidate(ctx, s, checks, n, hash); err != nil {
+	err = r.checkCandidate(ctx, s, checks, n, hash)
+	if len(r.Evidence) > 0 {
+		rows, coverageErr := r.coverage(s.Criteria, n, hash, nil)
+		if coverageErr != nil {
+			return coverageErr
+		}
+		r.Coverage = rows
+	}
+	if err != nil {
 		return err
 	}
 	return r.independentReview(ctx, n, hash)
@@ -298,16 +307,30 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	if after != hash || head != r.BaseCommit || !r.Sandbox.Intact() {
 		return fmt.Errorf("tested contents changed")
 	}
+	observe := false
 	for _, e := range r.Evidence {
 		if e.Outcome == "needs_review" {
+			if e.Observed == "no trusted assertion" && r.probeName == "" && (slices.Contains(paths, "main.go") || slices.Contains(paths, "cli.go")) {
+				observe = true
+				continue
+			}
 			r.review(e.CriterionID + ": " + e.Observed)
-			return nil
+			continue
 		}
 	}
 	for _, e := range r.Evidence {
-		if e.Outcome == "failed" {
+		if e.Outcome == "failed" && r.Outcome != "needs_review" {
 			return checkFailure(e.Criterion, e.Observed)
 		}
+	}
+	if observe {
+		if err := r.observeCLI(ctx, n, hash); err != nil {
+			return fmt.Errorf("cannot observe candidate CLI: %w", err)
+		}
+		relevant = true
+	}
+	if r.Outcome == "needs_review" {
+		return nil
 	}
 	if len(changedTests) > 0 {
 		reason, names := r.testBlocker(ctx, r.BaseCommit, changedTests)

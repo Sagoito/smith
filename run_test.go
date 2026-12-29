@@ -43,6 +43,9 @@ func TestRun(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	cases := []scenario{
+		{"version", "assess version version-review", 0, "completed"},
+		{"issue-version", "assess version version-review", 1, "needs_review"},
+		{"regression", "assess regression version-review", 1, "needs_review"},
 		{"mapped", "probe mapped approve", 0, "completed"},
 		{"mapped", "probe mapped-test approve", 1, "needs_review"},
 		{"extra", "probe mapped approve", 1, "needs_review"},
@@ -109,6 +112,11 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 			if s.steps == "assess" {
 				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@exit 1\n")
 			}
+			if strings.HasSuffix(s.steps, "version-review") {
+				put(t, filepath.Join(repo, "main.go"), "package main\nimport \"fmt\"\nvar version = \"dev\"\nfunc main(){fmt.Println(\"smith dev (unknown)\")}\n")
+				put(t, filepath.Join(repo, "main_test.go"), "package main\nimport \"testing\"\nfunc TestVersion(t *testing.T){if version != \"dev\" {t.Fatal(version)}}\n")
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@go test -count=1 .\n")
+			}
 			if s.steps == "assess docs approve" {
 				put(t, filepath.Join(repo, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test], [make, verify]]\n")
 				put(t, filepath.Join(repo, "Makefile"), "test:\n\t@grep -q 'Install Go first' README.md\nverify:\n\t@true\n")
@@ -153,6 +161,25 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				if err = os.WriteFile(story, nil, 0600); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if strings.HasSuffix(s.steps, "version-review") {
+				story = filepath.Join(tmp, "version.md")
+				put(t, story, "Add a short version command.\n## Acceptance criteria\n- Print only the version for scripts with version --short on default and linked builds.\n- Preserve the original version output including the commit and exit 2 for unsupported arguments.")
+			}
+			if s.story == "issue-version" {
+				story = "https://github.com/Sagoito/smith/issues/67"
+				const gh = `#!/bin/sh
+case "$5 $6" in
+  'GET repos/Sagoito/smith/issues/67')
+    printf '%s\n' '{"number":67,"html_url":"https://github.com/Sagoito/smith/issues/67","title":"Print the Smith version alone for scripts","body":"Add a short version command for scripts that compare installed releases.\n\n## Acceptance criteria\n- smith version --short prints only the version followed by a newline and exits 0. Check both the default dev build and a build with an injected release version.\n- smith version retains its existing output including the commit. Unsupported arguments still exit 2.\n- Add a new Go regression test for the short form.\n"}' ;;
+  'GET repos/Sagoito/smith/issues/67/comments?per_page=100&page=1') echo '[]' ;;
+  *) exit 1 ;;
+esac
+`
+				if err := os.WriteFile(filepath.Join(tmp, "gh"), []byte(gh), 0700); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("PATH", tmp+":"+os.Getenv("PATH"))
 			}
 			log := filepath.Join(tmp, "calls")
 			t.Setenv("FAKE_LOG", log)
@@ -238,6 +265,26 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess version version-review", "assess regression version-review":
+				want := "supported"
+				if s.story == "regression" {
+					want = "contradicted"
+				}
+				if s.story == "issue-version" {
+					if len(r.Coverage) != 3 || r.Coverage[2].Outcome != "missing" || r.IssueURL != story {
+						t.Fatalf("issue %q got coverage %+v, want three criteria and missing test evidence", story, r.Coverage)
+					}
+				} else if len(r.Coverage) != 2 {
+					t.Fatalf("run %q got coverage %+v, want two criteria", s.story, r.Coverage)
+				}
+				if r.Coverage[0].Outcome != "supported" || r.Coverage[1].Outcome != want || r.Checks[0].Exit != 0 {
+					t.Fatalf("run %q got coverage %+v and checks %+v, want passing suite and supported, %s", s.story, r.Coverage, r.Checks, want)
+				}
+				for i, row := range r.Coverage[:2] {
+					if row.Fingerprint != r.Review.Fingerprint || len(row.CheckIDs) != i+2 || row.CheckIDs[0] != r.Checks[i+1].ID || strings.Contains(row.PublicSummary, "dev") {
+						t.Fatalf("coverage %d = %+v, want private observation tied to %s", i, row, r.Review.Fingerprint)
+					}
+				}
 			case "assess docs approve":
 				if len(r.Checks) < 2 || r.Checks[0].Command != "make test" || r.Checks[1].Command != "make verify" {
 					t.Fatalf("local verification commands: %+v", r.Checks)

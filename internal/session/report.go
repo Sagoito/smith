@@ -65,6 +65,7 @@ type Report struct {
 	Attempts                                               []Attempt
 	Checks                                                 []Check
 	Evidence                                               []Evidence
+	Coverage                                               []Coverage `json:",omitempty"`
 	dir                                                    string
 }
 type Attempt struct {
@@ -80,6 +81,14 @@ type Check struct {
 	Elapsed                              time.Duration `json:",omitempty"`
 	ID, Command, Diagnostic, Fingerprint string
 	Attempt, Exit                        int
+	Observation                          *runtime.Observation `json:",omitempty"`
+}
+
+// Coverage retains one result per original criterion, including gaps.
+type Coverage struct {
+	CriterionID, Criterion, Fingerprint, Outcome, PublicSummary string
+	CheckIDs                                                    []string
+	Reviewed                                                    bool
 }
 type Evidence struct {
 	Kind, PublicSummary                                                     string
