@@ -44,7 +44,7 @@ imports the driver. Worktree operations cannot import the client.
 1. **Start.** Record the story, base commit and workspace. Assign one owner for branch creation. Unattended intake pins HEAD and records issue context before assessment.
 2. **Investigate.** Read the constitution, repository instructions, relevant specs, code and tests. Let the agent choose additional sources. Record a reusable decision once, close to the code or rule it affects.
 3. **Clarify when needed.** Ask about decisions affecting behavior, retention or permissions. The CLI saves answers in the private report. The daemon stops for human review. Document reversible assumptions and proceed.
-4. **Build.** Consult relevant project decisions and specifications. Go dispatches implementation directly. The engineer can inspect intermediate artifacts without routinely approving them.
+4. **Build.** For an actionable assessment, run the mandatory baseline in a disposable copy of the exact base. Only a passing baseline permits implementation. The engineer can inspect intermediate artifacts without routinely approving them.
 5. **Verify.** Run the trusted `make verify` against the proposed revision. Ask a fresh Codex session to compare the story, clarifications, diff and check results. Each criterion needs a test or reproducible observation. Missing evidence blocks readiness. A model's verdict cannot override a failed check.
 6. **Publish.** Confirm the checked revision is still current. Create or update one PR for the branch. Include decisions, evidence and unresolved risks. The daemon leaves the PR in draft. The CLI can request human review after CI.
 
@@ -72,6 +72,18 @@ commands, it checks sandbox startup and uses the installed tools. It
 downloads the vulnerability database outside the sandbox when required.
 Preparation shares the active deadline and stops before assessment on
 failure. A resumed run prepares a fresh workspace from the same base.
+
+[Preflight](../internal/orchestrator/run.go) checks the request, available
+workspace capacity and pinned configuration within ten seconds. Delivery
+and daemon workers also require [Verify](../internal/orchestrator/ci.go)
+on the exact main SHA. Local runs record `local` and skip the GitHub lookup.
+Preparation is a separate step within the active budget.
+
+The [baseline](../internal/orchestrator/basecheck.go) runs after an
+actionable assessment. Clarification and decline skip it. The report binds
+its result to the base SHA. Recovery requires that result before continuing
+an implementation. Candidate checks use a separate fingerprint and must
+pass independently.
 
 ## What we learned from other systems
 

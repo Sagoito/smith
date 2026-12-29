@@ -21,6 +21,8 @@ type sourceFile struct {
 
 type sourceView map[string]sourceFile
 
+const maxSourceBytes = 32 << 20
+
 // sourceViews holds only Git blobs and the exact bytes hashed by scanChanges.
 // Keep ignored files, Git filters and worktree indexes out of the replay.
 type sourceViews struct {
@@ -34,7 +36,7 @@ func readBase(ctx context.Context, base string) (sourceView, int64, error) {
 		return nil, 0, err
 	}
 	// Bound the in-memory snapshot. Larger trees retain ordinary review.
-	var remaining int64 = 32 << 20
+	var remaining int64 = maxSourceBytes
 	for row := range strings.SplitSeq(raw, "\x00") {
 		if row == "" {
 			continue

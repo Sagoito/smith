@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -27,11 +28,23 @@ func option(name string) string {
 }
 func main() {
 	if os.Args[1] == "sandbox" {
+		if os.Args[4] == "--allow-unix-socket" && os.Args[5] == os.Getenv("TMPDIR") {
+			os.Args = append(os.Args[:4], os.Args[6:]...)
+		}
 		if strings.Join(os.Args[2:5], " ") != "-P :workspace --" {
 			panic("expected workspace sandbox")
 		}
-		if strings.Contains(os.Getenv("FAKE_STEPS"), "denied") && os.Args[len(os.Args)-1] != "version" {
-			os.Exit(1)
+		if dir, err := os.Getwd(); err == nil && strings.HasPrefix(filepath.Base(dir), "baseline-") {
+			log := os.Getenv("FAKE_LOG")
+			calls, err := os.ReadFile(log)
+			must(err)
+			write(log+".baseline", string(calls))
+		}
+		if strings.Contains(os.Getenv("FAKE_STEPS"), "denied") {
+			calls, _ := os.ReadFile(os.Getenv("FAKE_LOG"))
+			if strings.Count(string(calls), "\n") >= 2 {
+				os.Exit(1)
+			}
 		}
 		bin, err := exec.LookPath(os.Args[5])
 		must(err)

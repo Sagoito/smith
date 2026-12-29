@@ -20,23 +20,80 @@ type workflowRun struct {
 	Event, Status, Conclusion string
 }
 
-// status returns an empty result while the requested attempt is pending.
-// A manual rerun or a second matching workflow invalidates our evidence.
-func (r *run) status(ctx context.Context, c *session.Cycle) (string, error) {
-	d := r.Delivery
-	path := repositoryAPI + "/actions/workflows/verify.yml/runs?event=pull_request&head_sha=" + c.Commit + "&branch=" + d.Branch
+// A base lookup is evidence about the pinned main commit. It never
+// reserves a delivery cycle or triggers a rerun.
+func (r *run) baseCI(ctx context.Context) error {
+	w, err := r.workflow(ctx, "push", r.BaseCommit, "main")
+	if err != nil {
+		return fmt.Errorf("preflight: cannot establish Verify for the pinned base: %w", err)
+	}
+	if w.ID == 0 || w.Status != "completed" {
+		return fmt.Errorf("preflight: wait for Verify on the pinned base %s", r.BaseCommit)
+	}
+	if w.Conclusion != "success" {
+		return fmt.Errorf("preflight: Verify %s on the pinned base, inspect run %d", w.Conclusion, w.ID)
+	}
+	if err := r.verifyJobs(ctx, w.ID, w.Attempt); err != nil {
+		return fmt.Errorf("preflight: check Verify jobs for the pinned base: %w", err)
+	}
+	r.Preflight.CI = "success"
+	r.Preflight.RunID = w.ID
+	r.Preflight.Attempt = w.Attempt
+	return nil
+}
+
+func (r *run) workflow(ctx context.Context, event, head, branch string) (workflowRun, error) {
+	path := repositoryAPI + "/actions/workflows/verify.yml/runs?event=" + event + "&head_sha=" + head + "&branch=" + branch
 	var list struct {
 		Runs []workflowRun `json:"workflow_runs"`
 	}
 	if err := r.api(ctx, "GET", path, nil, &list); err != nil {
-		return "", err
+		return workflowRun{}, err
 	}
 	if len(list.Runs) == 0 {
-		return "", nil
+		return workflowRun{}, nil
 	}
 	w := list.Runs[0]
-	if len(list.Runs) != 1 || w.Event != "pull_request" || w.Head != c.Commit || w.Branch != d.Branch ||
-		w.ID <= 0 || (c.RunID != 0 && c.RunID != w.ID) || w.Attempt < 1 || w.Attempt > c.Attempt {
+	if len(list.Runs) != 1 || w.Event != event || w.Head != head || w.Branch != branch || w.ID <= 0 || w.Attempt < 1 {
+		return workflowRun{}, fmt.Errorf("unexpected Verify run or attempt")
+	}
+	return w, nil
+}
+
+func (r *run) verifyJobs(ctx context.Context, id int64, attempt int) error {
+	var result struct {
+		Jobs []struct{ Name, Conclusion string }
+	}
+	path := fmt.Sprintf("%s/actions/runs/%d/attempts/%d/jobs", repositoryAPI, id, attempt)
+	if err := r.api(ctx, "GET", path, nil, &result); err != nil {
+		return err
+	}
+	required := []string{"quality", "tests", "security", "build-linux", "build-macos", "acceptance", "verify"}
+	for _, name := range required {
+		count := 0
+		for _, job := range result.Jobs {
+			if job.Name == name {
+				if job.Conclusion != "success" {
+					return fmt.Errorf("unsuccessful %s job", name)
+				}
+				count++
+			}
+		}
+		if count != 1 {
+			return fmt.Errorf("expected one successful %s job", name)
+		}
+	}
+	return nil
+}
+
+// status returns an empty result while the requested attempt is pending.
+// A manual rerun or a second matching workflow invalidates our evidence.
+func (r *run) status(ctx context.Context, c *session.Cycle) (string, error) {
+	w, err := r.workflow(ctx, "pull_request", c.Commit, r.Delivery.Branch)
+	if err != nil || w.ID == 0 {
+		return "", err
+	}
+	if (c.RunID != 0 && c.RunID != w.ID) || w.Attempt > c.Attempt {
 		return "", fmt.Errorf("unexpected Verify run or attempt")
 	}
 	if w.Attempt < c.Attempt {
@@ -51,27 +108,8 @@ func (r *run) status(ctx context.Context, c *session.Cycle) (string, error) {
 	case "failure":
 		return "failure", nil
 	case "success":
-		var result struct {
-			Jobs []struct{ Name, Conclusion string }
-		}
-		path := fmt.Sprintf("%s/actions/runs/%d/attempts/%d/jobs", repositoryAPI, c.RunID, c.Attempt)
-		if err := r.api(ctx, "GET", path, nil, &result); err != nil {
+		if err := r.verifyJobs(ctx, c.RunID, c.Attempt); err != nil {
 			return "", err
-		}
-		required := []string{"quality", "tests", "security", "build-linux", "build-macos", "acceptance", "verify"}
-		for _, name := range required {
-			count := 0
-			for _, job := range result.Jobs {
-				if job.Name == name {
-					if job.Conclusion != "success" {
-						return "", fmt.Errorf("unsuccessful %s job", name)
-					}
-					count++
-				}
-			}
-			if count != 1 {
-				return "", fmt.Errorf("expected one successful %s job", name)
-			}
 		}
 		return "success", nil
 	default:

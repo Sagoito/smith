@@ -31,8 +31,18 @@ check lists and the setup commands shown in the example. Warm the Go
 module cache with the commands below. Smith runs setup in a disposable
 copy of the pinned tree before assessment, using an offline module proxy
 and private build cache. It retains only the approved verification tools
-for this run. A failed step stops the run before any model call. The
-mandatory baseline is the next implementation step in issue #28.
+for this run. A failed step stops the run before any model call.
+
+The local CLI can run without a GitHub origin. Its preflight records
+`local` for CI and checks the pinned revision, configuration and available
+workspace capacity. Delivery and the daemon require a successful Verify run
+for that exact main commit. The ten-second preflight limit covers intake and
+the CI lookup. Setup and the full baseline share the active run budget.
+
+Only an actionable assessment runs the baseline. Smith runs `make verify`
+on a fresh snapshot of the pinned tree before creating a candidate. A failure
+stops implementation. The private report records the base check separately
+from the checks on the proposed change.
 
 ```sh
 demo=$(mktemp -d) || exit 1

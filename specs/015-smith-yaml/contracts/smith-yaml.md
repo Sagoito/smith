@@ -2,7 +2,7 @@
 
 This is the onboarding contract from [#25](https://github.com/Sagoito/smith/issues/25).
 The [current host](../../../docs/architecture.md#pinned-configuration) validates
-the file against its existing policy. Issues #28–#29 cover the remaining
+the file against its existing policy. Issue #29 covers the remaining
 execution stages below.
 
 ## Smith example
@@ -55,7 +55,8 @@ the file requires human review and cannot alter the current run.
    capabilities, capacity and CI status for the exact base. It takes under
    ten seconds on a ready runner. A missing prerequisite or unavailable
    required result stops before model use. An unrelated CI result supplies
-   no evidence.
+   no evidence. Delivery and daemon runs require the exact main push
+   workflow. The local CLI has no required remote and records `local`.
 2. **Setup** runs commands in order at the root of a disposable base
    workspace before assessment. Use only permitted dependencies and
    scratch space. Setup cannot change tracked sources. Keep only approved

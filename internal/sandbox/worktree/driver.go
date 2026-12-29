@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"syscall"
 
 	"smith/internal/process"
 	"smith/internal/sandbox"
@@ -21,6 +22,19 @@ type Driver struct {
 	original            string
 	config              []byte
 	configExecutable    bool
+}
+
+// Reserve enough room for at least a full source snapshot. Larger build
+// caches and tool installations are checked during preparation.
+func (d *Driver) Capacity(dir string) error {
+	var space syscall.Statfs_t
+	if err := syscall.Statfs(dir, &space); err != nil {
+		return fmt.Errorf("check free storage for the run workspace")
+	}
+	if uint64(space.Bavail)*uint64(space.Bsize) < maxSourceBytes {
+		return fmt.Errorf("free at least 32 MiB for the source snapshot")
+	}
+	return nil
 }
 
 func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
@@ -148,22 +162,38 @@ func (d *Driver) Execute(ctx context.Context, scratch, name string, args ...stri
 		if err != nil {
 			return sandbox.Output{}, err
 		}
-		files := v.selectFiles(true, true)
-		dir, err := os.MkdirTemp(d.trusted.dir, "verify-")
-		if err != nil {
-			return sandbox.Output{}, err
-		}
-		defer func() { _ = os.RemoveAll(dir) }()
-		if err := files.write(dir); err != nil {
-			return sandbox.Output{}, err
-		}
-		result, err := output(process.SandboxIn(ctx, dir, d.trusted.goRoot, scratch, name, args...))
-		if err == nil && !files.intact(dir) {
-			return sandbox.Output{}, fmt.Errorf("verification changed source view")
-		}
-		return result, err
+		return d.executeView(ctx, v.selectFiles(true, true), scratch, "verify-", name, args...)
 	}
 	return output(process.Sandbox(ctx, d.trusted.goRoot, scratch, name, args...))
+}
+
+func (d *Driver) ExecuteBase(ctx context.Context, name string, args ...string) (sandbox.Output, error) {
+	files, _, err := readBase(ctx, d.base)
+	if err != nil {
+		return sandbox.Output{}, err
+	}
+	scratch, err := d.Scratch()
+	if err != nil {
+		return sandbox.Output{}, err
+	}
+	defer func() { _ = os.RemoveAll(scratch) }()
+	return d.executeView(ctx, files, scratch, "baseline-", name, args...)
+}
+
+func (d *Driver) executeView(ctx context.Context, files sourceView, scratch, prefix, name string, args ...string) (sandbox.Output, error) {
+	dir, err := os.MkdirTemp(d.trusted.dir, prefix)
+	if err != nil {
+		return sandbox.Output{}, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := files.write(dir); err != nil {
+		return sandbox.Output{}, err
+	}
+	result, err := output(process.SandboxIn(ctx, dir, d.trusted.goRoot, scratch, name, args...))
+	if err == nil && !files.intact(dir) {
+		return sandbox.Output{}, fmt.Errorf("verification changed source view")
+	}
+	return result, err
 }
 
 func output(stdout []byte, err error) (sandbox.Output, error) {

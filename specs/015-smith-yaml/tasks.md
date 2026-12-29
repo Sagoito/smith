@@ -37,3 +37,9 @@ validation in #26. All three stories must be covered before adoption.
 - [x] T011 Exercise ordered setup, a failed command, source mutation and cancellation before dispatch in internal/orchestrator/setup_test.go.
 - [x] T012 Prepare a disposable pinned source view in internal/sandbox/worktree/setup.go. Use an offline Go module proxy and private build cache in internal/process/exec.go.
 - [x] T013 Reject failed preparation before daemon publication in cmd/smithd/worker_test.go. Document cache preparation and failure handling in docs/cli.md and docs/smithd.md.
+
+## Preflight and baseline · #28
+
+- [x] T014 Check capacity and required exact-base CI within the preflight deadline in internal/orchestrator/run.go and internal/orchestrator/ci.go.
+- [x] T015 Run the mandatory gate in a fresh pinned snapshot after actionable assessment. Record separate base evidence in internal/orchestrator/basecheck.go and internal/session/report.go.
+- [x] T016 Exercise failure, cancellation, clarification, ordering and recovery in run_test.go, internal/orchestrator/delivery_test.go and cmd/smithd/worker_test.go.

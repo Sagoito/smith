@@ -62,6 +62,14 @@ exec "` + realGit + `" "$@"`
 		{"private", "assess docs approve", "failed", 0},
 		{"auth", "assess docs approve", "failed", 0},
 		{"moved", "assess docs approve", "failed", 0},
+		{"base-missing", "assess docs approve", "failed", 0},
+		{"base-wrong", "assess docs approve", "failed", 0},
+		{"base-failed", "assess docs approve", "failed", 0},
+		{"base-pending", "assess docs approve", "failed", 0},
+		{"base-unavailable", "assess docs approve", "failed", 0},
+		{"base-skipped", "assess docs approve", "failed", 0},
+		{"baseline-failed", "assess docs approve", "failed", 0},
+		{"baseline-service", "assess docs approve", "failed", 0},
 		{"visibilityChange", "assess docs approve", "failed", 1},
 		{"stale", "assess docs approve", "failed", 1},
 		{"wrong", "assess docs approve", "failed", 1},
@@ -99,6 +107,12 @@ exec "` + realGit + `" "$@"`
 			}
 			write(filepath.Join(home, "mode"), tc.mode)
 			write("Makefile", "verify:\n\t@true\n")
+			if tc.mode == "baseline-failed" {
+				write("Makefile", "verify:\n\t@exit 1\n")
+			}
+			if tc.mode == "baseline-service" {
+				write("Makefile", "verify:\n\t@echo 'proxy unavailable PRIVATE' >&2\n\t@exit 1\n")
+			}
 			write("smith.yaml", string(config))
 			write("README.md", "original")
 			write("story", "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
@@ -135,7 +149,7 @@ exec "` + realGit + `" "$@"`
 				return
 			}
 			if tc.mode == "pause" {
-				if r.Outcome != "needs_clarification" || r.Delivery == nil || len(r.Delivery.Cycles) != 0 {
+				if r.Outcome != "needs_clarification" || r.Baseline != nil || r.Delivery == nil || len(r.Delivery.Cycles) != 0 {
 					t.Fatal("lost paused delivery")
 				}
 				r, err = localEngine().Resume(ctx, r.ID, 1, "milliseconds")
@@ -147,10 +161,19 @@ exec "` + realGit + `" "$@"`
 				t.Fatalf("ignored file published or verified: %+v", r.Evidence)
 			}
 			switch tc.mode {
-			case "fork", "missingmeta", "otherrepo", "private", "moved":
+			case "fork", "missingmeta", "otherrepo", "private", "moved", "base-missing", "base-wrong", "base-failed", "base-pending", "base-unavailable", "base-skipped":
 				if len(r.Attempts) != 0 || command("--git-dir="+remote, "for-each-ref") != "" {
 					t.Fatal("invalid target reached the model or published a branch")
 				}
+			}
+			if strings.HasPrefix(tc.mode, "base-") && (!strings.Contains(r.Reason, "preflight") || r.NextAction == "") {
+				t.Fatalf("missing base CI diagnostic: %q, %q", r.Reason, r.NextAction)
+			}
+			if strings.HasPrefix(tc.mode, "baseline-") && (len(r.Attempts) != 1 || r.Attempts[0].Stage != "assessment" || r.Candidate != "" || !strings.Contains(r.Reason, "baseline[1]") || command("--git-dir="+remote, "for-each-ref") != "") {
+				t.Fatalf("failed baseline reached implementation or delivery: %+v", r)
+			}
+			if tc.mode == "baseline-service" && (!strings.Contains(r.Reason, "service unavailable") || strings.Contains(r.Reason, "PRIVATE")) {
+				t.Fatalf("unsafe or imprecise service failure: %q", r.Reason)
 			}
 			if tc.mode == "uncertain" && !strings.Contains(r.Reason, "cannot confirm evidence") {
 				t.Fatalf("unexpected failure: %s", r.Reason)
@@ -185,6 +208,9 @@ exec "` + realGit + `" "$@"`
 				t.Fatalf("unexpected writes: %s", requests)
 			}
 			if tc.outcome == "completed" {
+				if r.Preflight == nil || r.Preflight.RunID != 6 || r.Preflight.Commit != r.BaseCommit || r.Preflight.CI != "success" || r.Baseline == nil || r.Baseline.Fingerprint != r.BaseCommit || r.Baseline.Exit != 0 {
+					t.Fatalf("base evidence missing: %+v, %+v", r.Preflight, r.Baseline)
+				}
 				body, err := os.ReadFile(filepath.Join(home, "receipt"))
 				if err != nil || !strings.Contains(string(body), "AC1 verified") || !strings.Contains(string(body), "increased from 0 to") || strings.Contains(string(body), "private description") || strings.Contains(string(body), home) || !strings.Contains(string(body), "success") {
 					t.Fatalf("unsafe or incomplete evidence: %s", body)

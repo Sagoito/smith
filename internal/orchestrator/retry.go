@@ -14,10 +14,22 @@ var private = regexp.MustCompile(`(?i)(bearer\s+|(?:key|secret|token|password)\s
 
 func checkFailure(check, detail string) error {
 	msg := fmt.Sprintf("%s failed: %s", check, private.ReplaceAllString(detail, "[redacted]"))
-	for _, infra := range []string{"fetching vulnerabilities", "no such file or directory", "command not found", "TLS handshake timeout", "permission denied", "network is unreachable"} {
-		if strings.Contains(msg, infra) {
-			return fmt.Errorf("infrastructure: %s", msg)
-		}
+	if infrastructureFailure(msg) != "" {
+		return fmt.Errorf("infrastructure: %s", msg)
 	}
 	return defect{msg}
+}
+
+func infrastructureFailure(detail string) string {
+	for _, service := range []string{"fetching vulnerabilities", "TLS handshake timeout", "network is unreachable", "connection refused", "proxy unavailable", "no such host"} {
+		if strings.Contains(detail, service) {
+			return "required service unavailable, check the runner network and caches"
+		}
+	}
+	for _, runner := range []string{"no such file or directory", "command not found", "permission denied", "no space left on device"} {
+		if strings.Contains(detail, runner) {
+			return "runner failure, check tools, permissions and workspace capacity"
+		}
+	}
+	return ""
 }

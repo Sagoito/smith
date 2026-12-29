@@ -21,6 +21,15 @@ type Review struct {
 	Decision, Reason, Fingerprint string
 }
 
+// Preflight describes the exact revision checked before assessment.
+// Local runs have no required remote workflow.
+type Preflight struct {
+	Commit, CI string
+	RunID      int64
+	Attempt    int
+	Elapsed    time.Duration
+}
+
 // Progress stores the inputs needed to resume a partially completed iteration.
 type Progress struct {
 	Assessment, Implementation, Reviewer *runtime.Result
@@ -41,6 +50,8 @@ type Report struct {
 	InstructionVersion                                     string
 	Candidate                                              string
 	Review                                                 *Review
+	Preflight                                              *Preflight `json:",omitempty"`
+	Baseline                                               *Check     `json:",omitempty"`
 	Story, Workspace, Branch                               string
 	Models                                                 runtime.Models
 	Clarifications                                         []Clarification

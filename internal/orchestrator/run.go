@@ -53,7 +53,22 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 	defer closeWatch()
 	ctx, cancel := context.WithDeadline(watched, r.Deadline)
 	defer cancel()
-	err = r.preflight(ctx, r.BaseCommit != "")
+	preflightStart := time.Now()
+	fast, stop := context.WithTimeout(ctx, 10*time.Second)
+	err = r.preflight(fast, r.BaseCommit != "")
+	if err == nil && r.Unattended && r.Story == "" {
+		err = r.hydrate(fast)
+	}
+	if err == nil && r.Unattended {
+		story, err = parse(r.Story)
+	}
+	if fast.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+		err = fmt.Errorf("preflight: exceeded ten seconds, check runner and GitHub availability")
+	}
+	stop()
+	if r.Preflight != nil {
+		r.Preflight.Elapsed = time.Since(preflightStart)
+	}
 	if err != nil && answer != "" && ctx.Err() == nil {
 		return nil, err
 	}
@@ -65,15 +80,7 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 			r.Reason = ""
 			r.NextAction = ""
 		}
-		if r.Unattended && r.Story == "" {
-			err = r.hydrate(ctx)
-		}
-		if err == nil && r.Unattended {
-			story, err = parse(r.Story)
-		}
-		if err == nil {
-			err = r.prepare(ctx)
-		}
+		err = r.prepare(ctx)
 		if err == nil {
 			if err = r.Save(); err == nil {
 				err = r.perform(ctx, story)
@@ -81,9 +88,8 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 		}
 	}
 	r.ActiveElapsed += time.Since(start)
-	// Setup runs before Provision. On recovery the working directory is
-	// still the source checkout, so its diff cannot describe the candidate.
-	if err != nil && r.LastStage != "intake" && r.LastStage != "setup" {
+	// A persisted stage does not imply that this worker entered the candidate.
+	if err != nil && (r.provisioned || r.Candidate == "" && r.LastStage == "assessment") {
 		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		if paths, _, e := r.Sandbox.Diff(cleanup); e == nil {
 			r.ChangedPaths = paths
@@ -111,6 +117,10 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 		r.Reason = err.Error()
 		r.NextAction = "Check the approved toolchain, sandbox and prepared dependencies before starting a new run."
 	}
+	if r.LastStage == "baseline" && err != nil {
+		r.Reason = err.Error()
+		r.NextAction = "Inspect the base and runner, then start a new run after the baseline passes."
+	}
 	if r.Outcome == "needs_clarification" {
 		r.Deadline = time.Time{}
 	}
@@ -124,6 +134,7 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 }
 
 func (r *run) preflight(ctx context.Context, resuming bool) error {
+	r.Preflight = &session.Preflight{}
 	cwd, branch, err := r.Sandbox.Checkout(ctx)
 	if err != nil {
 		return err
@@ -155,9 +166,17 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 	if err := r.clean(ctx); err != nil {
 		return err
 	}
-	if r.Delivery != nil {
-		return r.target(ctx)
+	r.Preflight.Commit = r.BaseCommit
+	if err := r.Sandbox.Capacity(r.Dir()); err != nil {
+		return fmt.Errorf("preflight: workspace capacity: %w", err)
 	}
+	if r.Delivery != nil {
+		if err := r.target(ctx); err != nil {
+			return err
+		}
+		return r.baseCI(ctx)
+	}
+	r.Preflight.CI = "local"
 	return nil
 }
 
@@ -221,6 +240,9 @@ func (r *run) perform(ctx context.Context, s Story) error {
 	}
 	if res.Verification != "" && !slices.Contains(probes, res.Verification) {
 		return fmt.Errorf("assessment selected an unavailable behavior check")
+	}
+	if err := r.verifyBase(ctx); err != nil {
+		return err
 	}
 	return r.implement(ctx, s, raw, res.Verification)
 }

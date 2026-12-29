@@ -67,7 +67,9 @@ if [ "$1" = sandbox ];then
   shift 4
   exec "$@"
  fi
- if [ ! -f "$FAKE_LOG" ];then
+ if grep -qx 'baseline' README.md;then
+  cat "$FAKE_LOG.calls" >> "$FAKE_LOG.baseline"
+ elif [ ! -f "$FAKE_LOG" ];then
   touch "$FAKE_LOG"
   kill -9 "$PPID"
   exit
@@ -94,6 +96,7 @@ grep -q 'comment evidence' "$HOME/input"
 grep -q 'baseline' "$HOME/input"
 while [ "$1" != -o ];do shift;done
 echo call >> "$HOME/calls"
+echo call >> "$FAKE_LOG.calls"
 case $(wc -l < "$HOME/calls" | tr -d ' ') in
  1) ;;
  2) grep -q 'Never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
@@ -141,7 +144,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	}
 	write("README.md", "baseline")
 	write("smith.yaml", string(config))
-	write("Makefile", "verify:\n\t@grep -q 'Install Go first' README.md\n")
+	write("Makefile", "verify:\n\t@grep -qx 'baseline' README.md || grep -q 'Install Go first' README.md\n")
 	command("init", "-q", "-b", "main")
 	command("add", ".")
 	command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
@@ -190,7 +193,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	}
 	if paused.Outcome != "needs_review" || !strings.Contains(paused.Reason, "What retention period?") ||
 		len(paused.Attempts) != 1 || paused.Attempts[0].Stage != "assessment" ||
-		paused.Candidate != "" || paused.Delivery == nil || len(paused.Delivery.Cycles) != 0 {
+		paused.Baseline != nil || paused.Candidate != "" || paused.Delivery == nil || len(paused.Delivery.Cycles) != 0 {
 		t.Fatalf("ambiguous request proceeded past assessment: %+v", paused)
 	}
 
@@ -204,6 +207,10 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	if err := <-done; err == nil {
 		r, _ := session.Show(id)
 		t.Fatalf("expected killed worker, got %+v", r)
+	}
+	crashed, err := session.Show(id)
+	if err != nil || crashed.Baseline == nil || crashed.Baseline.Exit != 0 || crashed.Progress.Implementation == nil || len(crashed.Attempts) != 2 {
+		t.Fatalf("worker stopped before implementation: report %+v, error %v", crashed, err)
 	}
 	pending, err := session.PendingRuns(root)
 	if err != nil || len(pending) != 1 || pending[0] != id {
@@ -222,6 +229,13 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	var r session.Report
 	if json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Outcome != "completed" || len(r.Attempts) != 3 || len(r.Evidence) != 1 || r.Delivery.Number != 7 {
 		t.Fatal(w.Body.String())
+	}
+	if r.Baseline == nil || r.Baseline.Fingerprint != r.BaseCommit || r.Baseline.Exit != 0 || r.Preflight == nil || r.Preflight.CI != "success" || r.Preflight.Commit != r.BaseCommit {
+		t.Fatalf("missing pinned base evidence: %+v, %+v", r.Preflight, r.Baseline)
+	}
+	beforeBaseline, err := os.ReadFile(filepath.Join(home, "crashed.baseline"))
+	if err != nil || string(beforeBaseline) != "call\n" {
+		t.Fatalf("expected a single baseline after assessment and before implementation, calls %q, error %v", beforeBaseline, err)
 	}
 	after, err := session.GetEvents(id, before[len(before)-1].Seq, 100)
 	if err != nil || len(after) == 0 || after[0].Seq != int64(len(before)+1) {
@@ -269,6 +283,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	write(filepath.Join(pendingEdit.Candidate, "README.md"), "Updated docs")
 	write(filepath.Join(pendingEdit.Candidate, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
 	pendingEdit.LastStage = "implementation"
+	pendingEdit.Baseline = &session.Check{ID: "baseline[1]", Command: "make verify", Fingerprint: pendingEdit.BaseCommit}
 	pendingEdit.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable"}, Iteration: 1, Before: []int{0}}
 	if err := pendingEdit.Save(); err != nil {
 		t.Fatal(err)
@@ -366,7 +381,7 @@ func TestDaemonStop(t *testing.T) {
 	marker := filepath.Join(home, "child")
 	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(`#!/bin/sh
 if [ "$1" = sandbox ];then
- if [ "${9-} ${10-}" = "make tools" ];then
+ if [ "${9-} ${10-}" = "make tools" ] || [ -f "$FAKE_LOG.baseline" ] && [ -f Makefile ];then
   sleep 30 &
   echo "$!" > "$FAKE_LOG"
   wait
@@ -374,6 +389,11 @@ if [ "$1" = sandbox ];then
  fi
  shift 4
  exec "$@"
+fi
+if [ -f "$FAKE_LOG.baseline" ];then
+ while [ "$1" != -o ];do shift;done
+ echo '{"decision":"actionable","summary":"","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
+ exit
 fi
 sleep 30 &
 echo "$!" > "$FAKE_LOG"
@@ -431,11 +451,18 @@ wait
 		}
 	}
 	waitFor(func() bool { st, err := os.Stat(socket); return err == nil && st.Mode().Perm() == 0600 })
-	for _, stage := range []string{"assessment", "setup"} {
-		if stage == "setup" {
+	for _, stage := range []string{"assessment", "baseline", "setup"} {
+		if stage != "assessment" {
 			if err := os.Remove(marker); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if stage == "baseline" {
+			if err := os.WriteFile(marker+".baseline", nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if stage == "setup" {
 			if err := os.WriteFile("smith.yaml", append(config, []byte("setup: [[make, tools]]\n")...), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -497,6 +524,9 @@ wait
 		}
 		if stage == "setup" && (r.LastStage != "setup" || !strings.Contains(r.Reason, "setup") || len(r.Attempts) != 0 || r.Candidate != "" || len(r.Delivery.Cycles) != 0) {
 			t.Fatalf("stopped setup: stage %q, reason %q, calls %d, candidate %q, cycles %d", r.LastStage, r.Reason, len(r.Attempts), r.Candidate, len(r.Delivery.Cycles))
+		}
+		if stage == "baseline" && (r.LastStage != "baseline" || !strings.Contains(r.Reason, "baseline[1]") || len(r.Attempts) != 1 || r.Candidate != "" || len(r.Delivery.Cycles) != 0) {
+			t.Fatalf("stopped baseline: stage %q, reason %q, calls %d, candidate %q, cycles %d", r.LastStage, r.Reason, len(r.Attempts), r.Candidate, len(r.Delivery.Cycles))
 		}
 	}
 }

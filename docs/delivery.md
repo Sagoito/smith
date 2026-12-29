@@ -25,7 +25,10 @@ id=REPLACE_WITH_PRINTED_RUN_ID
 Delivery publishes the patch, branch and review evidence to the public
 `Sagoito/smith` repository. Submit only changes intended for public review.
 Smith checks the repository, fork status and main revision before model use
-and again before publication. Assumptions and diagnostics stay in the local report.
+and again before publication. Preflight requires a successful Verify push
+run for the exact main SHA, including all seven required jobs from the same
+attempt. The lookup consumes no delivery cycle. Assumptions and diagnostics
+stay in the local report.
 
 This choice survives clarification. After local approval Smith pushes a new
 `codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized
