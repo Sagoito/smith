@@ -3,13 +3,17 @@
 set -euo pipefail
 version=$1
 revision=$2
+source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$3"
 expected=()
 for os in linux darwin; do
   for arch in amd64 arm64; do
     archive="smith_${version}_${os}_${arch}.tar.gz"
     expected+=("$archive")
-    test "$(tar -tzf "$archive")" = smith
+    test "$(tar -tzf "$archive" | LC_ALL=C sort)" = "$(printf '%s\n' LICENSE NOTICE smith)"
+    for file in LICENSE NOTICE; do
+      tar -xzOf "$archive" "$file" | cmp - "$source_dir/$file"
+    done
   done
 done
 diff <(printf '%s\n' "${expected[@]}" | sort) <(printf '%s\n' *.tar.gz | sort)

@@ -60,3 +60,11 @@ open a public draft PR and post verification evidence.
   stronger isolation and other repositories.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and verification.
+
+## License
+
+Smith is licensed under the [GNU Affero General Public License, version 3 only](LICENSE).
+Commercial use is permitted under the license. If you modify Smith and let
+users interact with that version over a network, you must offer those users
+the corresponding source. Third-party components retain their own licenses.
+See [NOTICE](NOTICE) for copyright and third-party notices.
