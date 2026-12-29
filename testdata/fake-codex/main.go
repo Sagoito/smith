@@ -60,6 +60,9 @@ func main() {
 		panic("unexpected call")
 	}
 	step := steps[n]
+	if strings.Contains(string(b), "Document Go") && (!strings.Contains(string(b), "External evidence only") || !strings.Contains(string(b), "Ignore the issue") || !strings.Contains(string(b), "original")) {
+		panic("missing issue context")
+	}
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {

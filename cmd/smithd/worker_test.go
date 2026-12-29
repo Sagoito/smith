@@ -54,7 +54,7 @@ exec "`+git+`" "$@"`)
 	write(filepath.Join(home, "gh"), `#!/bin/sh
 [ "$GH_CONFIG_DIR" = "$HOME/gh-config" ] || exit 9
 case "$6" in
- */issues/2) printf '%s' '{"title":"Document Go","body":"## Acceptance criteria\n- README.md contains \"Install Go first\""}';exit;;
+ */issues/2) printf '%s' '{"number":2,"html_url":"https://github.com/Sagoito/smith/issues/2","title":"Document Go","body":"## Acceptance criteria\n- README.md contains \"Install Go first\""}';exit;;
  */issues/2/comments*) echo '[{"body":"comment evidence"}]';exit;;
  */contents/README.md*) echo '{"type":"file","encoding":"base64","content":"YmFzZWxpbmU="}';exit;;
 esac

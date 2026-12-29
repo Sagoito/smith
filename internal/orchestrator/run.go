@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"smith/agents"
@@ -13,19 +14,33 @@ import (
 
 const activeLimit = 30 * time.Minute
 
-func (e Engine) Start(parent context.Context, file string, deliver bool) (*session.Report, error) {
-	return e.startStory(parent, file, activeLimit, deliver)
+func (e Engine) Start(parent context.Context, input string, deliver bool) (*session.Report, error) {
+	return e.startStory(parent, input, activeLimit, deliver)
 }
 
-func (e Engine) startStory(parent context.Context, file string, limit time.Duration, deliver bool) (*session.Report, error) {
+func (e Engine) startStory(parent context.Context, input string, limit time.Duration, deliver bool) (*session.Report, error) {
 	start := time.Now()
-	raw, err := session.ReadStory(file)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
-	}
-	story, err := parse(string(raw))
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
+	var story Story
+	var raw, issueURL string
+	const urlHint = "use https://github.com/" + repo + "/issues/NUMBER"
+	if looksLikeURL.MatchString(strings.TrimSpace(input)) {
+		if !validIssue.MatchString(input) {
+			return nil, fmt.Errorf("%w: %s", session.ErrInput, urlHint)
+		}
+		issueURL = input
+	} else {
+		data, err := session.ReadStory(input)
+		if err != nil {
+			if strings.HasPrefix(input, "github.com/") {
+				return nil, fmt.Errorf("%w: %s", session.ErrInput, urlHint)
+			}
+			return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
+		}
+		raw = string(data)
+		story, err = parse(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
+		}
 	}
 	report, err := session.New(start, start.Add(limit))
 	if err != nil {
@@ -35,7 +50,7 @@ func (e Engine) startStory(parent context.Context, file string, limit time.Durat
 	if deliver {
 		r.Delivery = &session.Delivery{Branch: "codex/smith-" + r.ID}
 	}
-	r.Story = string(raw)
+	r.Story, r.IssueURL = raw, issueURL
 	r.Models = e.Defaults
 	if err := r.Trigger(); err != nil {
 		return nil, err
@@ -55,12 +70,13 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 	defer cancel()
 	preflightStart := time.Now()
 	fast, stop := context.WithTimeout(ctx, 10*time.Second)
-	err = r.preflight(fast, r.BaseCommit != "")
-	if err == nil && r.Unattended && r.Story == "" {
-		err = r.hydrate(fast)
-	}
-	if err == nil && r.Unattended {
-		story, err = parse(r.Story)
+	resuming := r.BaseCommit != ""
+	err = r.preflight(fast, resuming)
+	if err == nil && (r.Unattended || (r.IssueURL != "" && !resuming)) {
+		story, err = r.intake(fast)
+		if err != nil && r.IssueURL != "" {
+			r.NextAction = "Check the issue URL, GitHub access and acceptance criteria, then start a new run."
+		}
 	}
 	if fast.Err() == context.DeadlineExceeded && ctx.Err() == nil {
 		err = fmt.Errorf("preflight: exceeded ten seconds, check runner and GitHub availability")

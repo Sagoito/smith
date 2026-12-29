@@ -40,10 +40,12 @@ type Progress struct {
 }
 
 type Report struct {
-	cursor   int64
-	Progress Progress `json:",omitzero"`
-	IssueURL string   `json:",omitempty"`
-	Brief    string   `json:",omitempty"`
+	cursor     int64
+	Progress   Progress `json:",omitzero"`
+	IssueURL   string   `json:",omitempty"`
+	IssueTitle string   `json:",omitempty"`
+	IssueBody  string   `json:",omitempty"`
+	Brief      string   `json:",omitempty"`
 
 	Unattended                                             bool `json:",omitempty"`
 	Delivery                                               *Delivery
