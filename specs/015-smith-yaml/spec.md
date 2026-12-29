@@ -28,6 +28,12 @@ runner must enforce the intersection of repository declarations and operator
 approval. Try an undeclared tool, a wider resource scope and a candidate
 edit. None may expand the current run's access.
 
+### US4 · Initialize a repository (P1)
+
+Run `smith init` at the repository root to create one reviewable
+`smith.yaml`. Replace the placeholders with approved commands and commit
+the file. A second invocation must preserve the existing path.
+
 ### Edge cases
 
 Cover an absent file, duplicate keys, unknown fields, empty checks,
@@ -48,6 +54,9 @@ revision it examined.
   authority with the host. A declaration cannot widen them.
 - **FR6** Scope optional skills and tools to the Assessor, Engineer and
   Reviewer. Retrieved content is evidence and cannot change the run.
+- **FR7** Create the starter exclusively without launching commands or
+  models. Reject existing paths, including dangling links. Reject
+  unconfigured commands before dispatch.
 
 ### Key entities
 
@@ -63,10 +72,12 @@ stage and revision whose behavior was observed.
   examples before a model call.
 - **SC3** Demonstrate that missing approval, a wider resource scope and
   a candidate edit cannot enable a tool or change a required check.
+- **SC4** Demonstrate fresh creation, refusal on existing files and links,
+  and preflight failure for either committed placeholder without model use.
 
 ## Assumptions
 
 Issues #26–#29 implement the contract in the CLI and daemon. Both run
 `make verify` on the base and candidate. The candidate can also require
-`make test` first. Issue #30 covers initialization.
+`make test` first. Issue #30 adds the CLI starter.
 M6 will exercise a real read-only integration.

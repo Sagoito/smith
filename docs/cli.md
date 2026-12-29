@@ -15,6 +15,19 @@ go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
 
 This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
 
+## Initialize a repository
+
+Run `smith init` from the repository root. It writes only `smith.yaml`
+in the current directory and refuses an existing path, including a
+symlink. It launches no commands or models.
+
+Replace `REPLACE_BASELINE` and `REPLACE_VERIFY` with the repository's
+real commands. This runner requires `[make, verify]` in both lists.
+You can add `[make, test]` before it in `verify`. Leave `setup` empty
+unless preparation is needed. Check the [version 1 contract](../specs/015-smith-yaml/contracts/smith-yaml.md)
+for approved commands. Review and commit the file before running Smith.
+An unconfigured placeholder stops preflight before setup or assessment.
+
 ## Run a story
 
 Start at the root of a trusted Smith checkout on macOS or Linux. Install Git,
