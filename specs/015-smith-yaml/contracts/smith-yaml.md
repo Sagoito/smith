@@ -4,6 +4,14 @@ This is the onboarding contract from [#25](https://github.com/Sagoito/smith/issu
 The [current host](../../../docs/architecture.md#pinned-configuration) validates
 the file against its existing policy and runs the approved commands below.
 
+## Initialization
+
+`smith init` creates a single starter in the current directory with
+`version: 1`, empty optional setup and explicit placeholders for
+baseline and verification. It refuses to overwrite a file or follow a
+symlink. It executes no commands. Replace both placeholders with approved
+commands and commit the result. Preflight rejects either placeholder.
+
 ## Smith example
 
 ```yaml

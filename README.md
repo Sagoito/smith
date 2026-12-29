@@ -22,7 +22,7 @@ go build -o "$demo/smith" . || exit 1
 "$demo/smith" --help
 ```
 
-Expect `smith dev (unknown)` followed by usage for `doctor`, `run`, `show`
+Expect `smith dev (unknown)` followed by usage for `doctor`, `init`, `run`, `show`
 and `resume`. This check needs no model credentials and starts no story.
 
 ## Run a story
@@ -35,8 +35,10 @@ and run the sample story. Smith executes setup in a disposable sandbox
 and downloads the Go vulnerability database before assessment.
 
 Both entry points require a committed [smith.yaml](smith.yaml). Smith
-validates the file from the pinned base before calling a model. A change
-to that file in a candidate requires human review.
+validates the file from the pinned base before calling a model. Use
+[`smith init`](docs/cli.md#initialize-a-repository) to create a starter in
+a repository without one. Changes to that file in a candidate require
+human review.
 
 Live runs consume model usage. By default GPT-6 Luna assesses the story,
 GPT-6.2 Sol implements it and a fresh read-only session reviews it with

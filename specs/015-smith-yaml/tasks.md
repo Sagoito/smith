@@ -49,3 +49,8 @@ validation in #26. All three stories must be covered before adoption.
 - [x] T017 Resolve approved command lists once in internal/orchestrator/config.go and run each check against the fingerprinted snapshot in internal/sandbox/worktree/driver.go.
 - [x] T018 Require ordered passing results at review, publication and recovery. Reject stale, missing and duplicate evidence in internal/orchestrator/verify.go.
 - [x] T019 Test command order, skipped targets, runner failures, repair and stale evidence in internal/orchestrator/delivery_test.go, internal/orchestrator/baseline_test.go and internal/orchestrator/publish_test.go.
+
+## Initialization · #30
+
+- [x] T020 [US4] Add exclusive starter creation and CLI help in main.go. Document repository command selection in docs/cli.md.
+- [x] T021 [US4] Exercise fresh setup, existing paths, symlinks and preflight rejection of both placeholders in init_test.go.
