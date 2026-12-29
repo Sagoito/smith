@@ -70,6 +70,15 @@ exec "` + realGit + `" "$@"`
 		{"base-skipped", "assess docs approve", "failed", 0},
 		{"baseline-failed", "assess docs approve", "failed", 0},
 		{"baseline-service", "assess docs approve", "failed", 0},
+		{"configured", "assess docs approve", "completed", 1},
+		{"configured-failure", "assess docs", "failed", 0},
+		{"configured-final", "assess docs", "failed", 0},
+		{"configured-tool", "assess docs", "failed", 0},
+		{"configured-missing", "assess docs", "failed", 0},
+		{"configured-skipped", "assess skip-test", "failed", 0},
+		{"configured-unknown", "assess docs", "failed", 0},
+		{"configured-repair", "assess wrong retry approve", "completed", 1},
+		{"configured-ignored", "assess ignored", "failed", 0},
 		{"visibilityChange", "assess docs approve", "failed", 1},
 		{"stale", "assess docs approve", "failed", 1},
 		{"wrong", "assess docs approve", "failed", 1},
@@ -116,6 +125,32 @@ exec "` + realGit + `" "$@"`
 			write("smith.yaml", string(config))
 			write("README.md", "original")
 			write("story", "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
+			if strings.HasPrefix(tc.mode, "configured") {
+				write("smith.yaml", "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test], [make, verify]]\n")
+				write("Makefile", "test:\n\t@grep -q 'Install Go first' README.md || { echo 'README.md:1: Installation guidance not found'; exit 1; }\nverify:\n\t@true\n")
+				if tc.mode == "configured-tool" {
+					write("Makefile", "test:\n\t@echo 'README.md:1: check failed' >&2\n\t@smith-missing-tool\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-missing" {
+					write("Makefile", "verify:\n\t@true\n")
+				}
+				if tc.mode == "configured-skipped" {
+					write("Makefile", "test:\n\t@exit 1\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-unknown" {
+					write("Makefile", "test:\n\t@echo 'unexpected error' >&2\n\t@exit 1\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-failure" {
+					write("Makefile", "test:\n\t@echo 'proxy unavailable' >&2\n\t@exit 1\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-final" {
+					write("Makefile", "test:\n\t@true\nverify:\n\t@grep -qx 'original' README.md || { echo 'permission denied'; exit 1; }\n")
+				}
+				if tc.mode == "configured-ignored" {
+					write(".gitignore", "*.out\n")
+					write("Makefile", "test:\n\t@test -f proof.out || { echo 'no such file or directory'; exit 1; }\nverify:\n\t@true\n")
+				}
+			}
 			if tc.mode == "ignored" {
 				write(".gitignore", "*.out\n")
 				write("story", "Document prerequisites\n## Acceptance criteria\n- README.md contains \"Install Go first\"\n- proof.out contains \"second criterion\"")
@@ -218,6 +253,36 @@ exec "` + realGit + `" "$@"`
 			}
 			if tc.mode == "repair" && (len(r.Attempts) != 5 || r.Evidence[0].CheckID != "2-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
 				t.Fatal("missing fresh review or evidence")
+			}
+			if strings.HasPrefix(tc.mode, "configured") {
+				if len(r.Checks) == 0 || r.Checks[0].Command != "make test" {
+					t.Fatalf("first configured command missing: %+v", r.Checks)
+				}
+				if tc.outcome == "failed" {
+					want := 1
+					if tc.mode == "configured-final" {
+						want = 2
+					}
+					if len(r.Checks) != want || r.Checks[want-1].Exit == 0 || len(r.Attempts) != 2 || command("--git-dir="+remote, "for-each-ref") != "" {
+						t.Fatalf("failed check reached another model or publication: %+v", r)
+					}
+					return
+				}
+				first := 0
+				body, err := os.ReadFile(filepath.Join(home, "receipt"))
+				if err != nil || !strings.Contains(string(body), "Local `make test` and `make verify` passed") {
+					t.Fatal("receipt omitted a configured command")
+				}
+				if tc.mode == "configured-repair" {
+					first = 1
+					if len(r.Checks) < 2 || r.Checks[0].Exit == 0 || r.Checks[0].Fingerprint == r.Checks[1].Fingerprint {
+						t.Fatalf("repair reused stale verification: %+v", r.Checks)
+					}
+				}
+				if len(r.Checks) != first+3 || r.Checks[first].Command != "make test" || r.Checks[first+1].Command != "make verify" ||
+					r.Checks[first].Fingerprint != r.Review.Fingerprint || r.Checks[first+1].Fingerprint != r.Review.Fingerprint {
+					t.Fatalf("candidate verification order or fingerprint: %+v", r.Checks)
+				}
 			}
 		})
 	}

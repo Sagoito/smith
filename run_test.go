@@ -104,10 +104,14 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
 			}
 			if s.steps == "assess wrong retry approve" {
-				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -qx 'hello' README.md || grep -q 'Install Go first' README.md || { echo 'Missing installation guidance'; exit 1; }\n")
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -qx 'hello' README.md || grep -q 'Install Go first' README.md || { echo 'README.md:1: Missing installation guidance'; exit 1; }\n")
 			}
 			if s.steps == "assess" {
 				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@exit 1\n")
+			}
+			if s.steps == "assess docs approve" {
+				put(t, filepath.Join(repo, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test], [make, verify]]\n")
+				put(t, filepath.Join(repo, "Makefile"), "test:\n\t@grep -q 'Install Go first' README.md\nverify:\n\t@true\n")
 			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
@@ -234,6 +238,10 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess docs approve":
+				if len(r.Checks) < 2 || r.Checks[0].Command != "make test" || r.Checks[1].Command != "make verify" {
+					t.Fatalf("local verification commands: %+v", r.Checks)
+				}
 			case "assess":
 				if r.Candidate != "" || !strings.Contains(r.Reason, "baseline[1]") || len(r.Attempts) != 1 {
 					t.Fatalf("failed baseline reached implementation: %+v", r)

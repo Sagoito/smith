@@ -123,7 +123,11 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 
 func (r *run) receipt() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local `make verify` passed and independent review approved. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, len(r.Clarifications))
+	checks := "`make verify`"
+	if len(r.verifyCommands) == 2 {
+		checks = "`make test` and " + checks
+	}
+	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local %s passed and independent review approved. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, checks, len(r.Clarifications))
 	for _, e := range r.Evidence {
 		fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, e.PublicSummary)
 	}

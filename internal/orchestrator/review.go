@@ -39,6 +39,11 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if input.Blocker == "" && (len(input.Checks) == 0 || len(input.Evidence) == 0) {
 		return fmt.Errorf("missing candidate checks or evidence")
 	}
+	if input.Blocker == "" {
+		if err := r.requireChecks(attempt, hash); err != nil {
+			return err
+		}
+	}
 	for _, c := range input.Checks {
 		if c.Fingerprint != hash {
 			return fmt.Errorf("review check does not match candidate")

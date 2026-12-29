@@ -85,6 +85,12 @@ its result to the base SHA. Recovery requires that result before continuing
 an implementation. Candidate checks use a separate fingerprint and must
 pass independently.
 
+[Candidate verification](../internal/orchestrator/verify.go) executes the
+approved commands from the pinned configuration in order. Each command
+gets a fresh source snapshot. Smith checks the retained fingerprint and
+trusted inputs before recording a pass. Review, publication and delivery
+recovery require a complete ordered set of passing records for that attempt.
+
 ## What we learned from other systems
 
 | Evidence | Decision for this project |
@@ -334,7 +340,7 @@ exited. The worker polls for cancellation every 20 ms and propagates it to
 the active process group. A stale JSON export cannot override the journal.
 
 The host reads GitHub issue context before assessment. Agent and sandbox
-processes inherit only allowlisted environment variables. Daemon verification
+processes inherit only allowlisted environment variables. CLI and daemon verification
 materializes base Git blobs plus fingerprinted, policy-checked edits.
 The [source snapshot](../internal/sandbox/worktree/driver.go) has no Git
 metadata or ignored candidate files. Checks run there under the Codex

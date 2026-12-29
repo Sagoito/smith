@@ -28,7 +28,7 @@ func (b baseline) verifyArgs(ctx context.Context) ([]string, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	return append(args, "verify"), nil
+	return args, nil
 }
 
 func fetchDatabase(ctx context.Context, dir string) error {

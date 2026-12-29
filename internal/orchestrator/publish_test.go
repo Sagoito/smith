@@ -43,6 +43,23 @@ func TestPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := localRun(&session.Report{BaseCommit: base, Review: &session.Review{Fingerprint: hash, Decision: "approve"}})
+	r.verifyCommands = [][]string{{"make", "verify"}}
+	r.Progress.Iteration = 1
+	r.Evidence = []session.Evidence{{CriterionID: "AC1", Kind: "file", Reference: "edited", Expected: "reviewed", After: 1}}
+	if _, err := r.commit(t.Context(), base); err == nil {
+		t.Fatal("published an approval without the required check")
+	}
+	r.Checks = []session.Check{{ID: "1-verify-1", Attempt: 1, Command: "make verify", Fingerprint: hash}}
+	r.Checks[0].Exit = 1
+	if _, err := r.commit(t.Context(), base); err == nil {
+		t.Fatal("published despite a failed required check")
+	}
+	r.Checks[0].Exit = 0
+	r.Checks = append(r.Checks, r.Checks[0])
+	if _, err := r.commit(t.Context(), base); err == nil {
+		t.Fatal("published with duplicate verification evidence")
+	}
+	r.Checks = r.Checks[:1]
 	r.Evidence = []session.Evidence{{CriterionID: "AC1", Kind: "file", Reference: "edited", Expected: "reviewed", After: 2}}
 	if _, err := r.commit(t.Context(), base); err == nil {
 		t.Fatal("published incorrect occurrence count")
@@ -70,6 +87,11 @@ func TestPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Evidence[0].Expected = "drift"
+	if _, err := r.commit(t.Context(), sha); err == nil {
+		t.Fatal("published a new fingerprint with stale checks")
+	}
+	r.Progress.Iteration = 2
+	r.Checks = append(r.Checks, session.Check{ID: "2-verify-1", Attempt: 2, Command: "make verify", Fingerprint: r.Review.Fingerprint})
 	next, err := r.commit(t.Context(), sha)
 	if err != nil {
 		t.Fatal(err)

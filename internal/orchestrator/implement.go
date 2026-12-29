@@ -69,6 +69,9 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
 			}
+			if err := r.requireChecks(p.Iteration, hash); err != nil {
+				return err
+			}
 			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
 			if _, err := r.draft(ctx, c.Commit); err != nil {
 				return err

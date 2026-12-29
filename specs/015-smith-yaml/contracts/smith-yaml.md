@@ -2,8 +2,7 @@
 
 This is the onboarding contract from [#25](https://github.com/Sagoito/smith/issues/25).
 The [current host](../../../docs/architecture.md#pinned-configuration) validates
-the file against its existing policy. Issue #29 covers the remaining
-execution stages below.
+the file against its existing policy and runs the approved commands below.
 
 ## Smith example
 
@@ -24,6 +23,12 @@ installs the pinned verification tools in a disposable workspace.
 The host supplies the vulnerability database outside the verification sandbox.
 A ready runner can reuse prepared dependencies under the same policy.
 The full gate must run on each required revision.
+
+The Smith runner accepts exactly `[[make, verify]]` for the baseline.
+Candidate verification accepts that same list or
+`[[make, test], [make, verify]]`. The final gate is mandatory. The host
+supplies the pinned Makefile, tool directory and database arguments.
+An existing source path that shadows a target blocks the command.
 
 ## File and commands
 

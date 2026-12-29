@@ -29,12 +29,7 @@ func (r *run) verifyBase(ctx context.Context) error {
 		return err
 	}
 	start := time.Now()
-	args, err := r.Sandbox.VerifyArgs(ctx, r.BaseCommit)
-	if err == nil {
-		r.runBaseCommand(ctx, c, command[0], args)
-	} else {
-		c.Diagnostic = "verification inputs unavailable, check the runner"
-	}
+	r.runBaseCommand(ctx, c, command)
 	c.Elapsed = time.Since(start)
 	if err := r.Record("output", c); err != nil {
 		return err
@@ -45,8 +40,8 @@ func (r *run) verifyBase(ctx context.Context) error {
 	return r.Save()
 }
 
-func (r *run) runBaseCommand(ctx context.Context, c *session.Check, name string, args []string) {
-	result, err := r.Sandbox.ExecuteBase(ctx, name, args...)
+func (r *run) runBaseCommand(ctx context.Context, c *session.Check, command []string) {
+	result, err := r.Sandbox.ExecuteBase(ctx, command)
 	switch {
 	case ctx.Err() != nil:
 		c.Diagnostic = ctx.Err().Error()

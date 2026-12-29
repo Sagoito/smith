@@ -43,3 +43,9 @@ validation in #26. All three stories must be covered before adoption.
 - [x] T014 Check capacity and required exact-base CI within the preflight deadline in internal/orchestrator/run.go and internal/orchestrator/ci.go.
 - [x] T015 Run the mandatory gate in a fresh pinned snapshot after actionable assessment. Record separate base evidence in internal/orchestrator/basecheck.go and internal/session/report.go.
 - [x] T016 Exercise failure, cancellation, clarification, ordering and recovery in run_test.go, internal/orchestrator/delivery_test.go and cmd/smithd/worker_test.go.
+
+## Candidate verification · #29
+
+- [x] T017 Resolve approved command lists once in internal/orchestrator/config.go and run each check against the fingerprinted snapshot in internal/sandbox/worktree/driver.go.
+- [x] T018 Require ordered passing results at review, publication and recovery. Reject stale, missing and duplicate evidence in internal/orchestrator/verify.go.
+- [x] T019 Test command order, skipped targets, runner failures, repair and stale evidence in internal/orchestrator/delivery_test.go, internal/orchestrator/baseline_test.go and internal/orchestrator/publish_test.go.

@@ -23,9 +23,10 @@ type Engine struct {
 
 type run struct {
 	Engine
-	probeName   string
-	setup       [][]string
-	baseline    [][]string
-	provisioned bool
+	probeName      string
+	setup          [][]string
+	baseline       [][]string
+	verifyCommands [][]string
+	provisioned    bool
 	*session.Report
 }
