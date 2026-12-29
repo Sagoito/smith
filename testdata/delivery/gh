@@ -28,6 +28,22 @@ case "$6" in
     [ "$mode" != moved ] || base=stale
     echo "{\"object\":{\"sha\":\"$base\"}}"
     exit ;;
+  */actions/workflows/verify.yml/runs?event=push\&head_sha=*\&branch=main)
+    outcome=success
+    status=completed
+    case "$mode" in
+      base-missing) echo '{"workflow_runs":[]}'; exit ;;
+      base-wrong) base=wrong ;;
+      base-failed) outcome=failure ;;
+      base-pending) status=in_progress ;;
+      base-unavailable) exit 1 ;;
+    esac
+    echo "{\"workflow_runs\":[{\"id\":6,\"head_sha\":\"$base\",\"head_branch\":\"main\",\"event\":\"push\",\"run_attempt\":1,\"status\":\"$status\",\"conclusion\":\"$outcome\"}]}"
+    exit ;;
+  */actions/runs/6/attempts/1/jobs)
+    if [ "$mode" = base-skipped ]; then echo '{"jobs":[{"name":"quality","conclusion":"skipped"}]}'; exit; fi
+    echo '{"jobs":[{"name":"quality","conclusion":"success"},{"name":"tests","conclusion":"success"},{"name":"security","conclusion":"success"},{"name":"build-linux","conclusion":"success"},{"name":"build-macos","conclusion":"success"},{"name":"acceptance","conclusion":"success"},{"name":"verify","conclusion":"success"}]}'
+    exit ;;
 esac
 branch=$(git --git-dir="$HOME/remote" for-each-ref --format='%(refname:short)' refs/heads/)
 sha=$(git --git-dir="$HOME/remote" rev-parse "$branch")

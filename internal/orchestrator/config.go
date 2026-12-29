@@ -55,6 +55,9 @@ func (r *run) validateConfig(data []byte, readSkill func(string) ([]byte, error)
 			return errors.New("smith.yaml: use a list of setup argument lists")
 		}
 	}
+	if err := fields["baseline"].Decode(&r.baseline); err != nil {
+		return errors.New("smith.yaml: use a list of baseline argument lists")
+	}
 	return checkKnowledge(fields["knowledge"], readSkill)
 }
 

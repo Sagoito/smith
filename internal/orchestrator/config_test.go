@@ -2,16 +2,22 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"smith/internal/runtime"
+	"smith/internal/sandbox"
 	"smith/internal/session"
 )
 
 type countingRuntime struct{ calls int }
+
+type fullWorkspace struct{ sandbox.Workspace }
+
+func (fullWorkspace) Capacity(string) error { return errors.New("insufficient free space") }
 
 func (r *countingRuntime) RunStep(context.Context, string, string, string, string, string) (runtime.Result, error) {
 	r.calls++
@@ -146,6 +152,12 @@ func TestConfigBeforeAssessment(t *testing.T) {
 	write("smith.yaml", approved+strings.Repeat(" ", 65536-len(approved)))
 	command("add", "smith.yaml", "skills/code-review/SKILL.md", "Makefile")
 	command("-c", "user.name=Tests", "-c", "user.email=t@example.org", "commit", "-qm", "valid")
+	full := engine
+	full.Sandbox = fullWorkspace{engine.Sandbox}
+	report, err = full.Start(t.Context(), story, false)
+	if err != nil || report.Outcome != "failed" || !strings.Contains(report.Reason, "capacity") || model.calls != 0 || report.Baseline != nil {
+		t.Fatalf("capacity failure: report %+v, calls %d, error %v", report, model.calls, err)
+	}
 	report, err = engine.Start(t.Context(), story, false)
 	if err != nil || report.Outcome != "declined" || model.calls != 1 {
 		t.Fatalf("valid configuration: report %+v, calls %d, error %v", report, model.calls, err)

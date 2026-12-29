@@ -77,6 +77,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess docs drift", 1, "failed"},
 		{"docs", "assess docs bad", 1, "failed"},
 		{"docs", "assess denied", 1, "failed"},
+		{"docs", "assess", 1, "failed"},
 		{"empty", "", 2, ""},
 		{"retention", "clarify", 3, "needs_clarification"},
 		{"oversized", "decline", 4, "declined"},
@@ -103,7 +104,10 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
 			}
 			if s.steps == "assess wrong retry approve" {
-				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -q 'Install Go first' README.md || { echo 'Missing installation guidance'; exit 1; }\n")
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -qx 'hello' README.md || grep -q 'Install Go first' README.md || { echo 'Missing installation guidance'; exit 1; }\n")
+			}
+			if s.steps == "assess" {
+				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@exit 1\n")
 			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
@@ -206,6 +210,21 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 			if json.Unmarshal(data, &r) != nil || r.Outcome != s.outcome {
 				t.Fatalf("%s", data)
 			}
+			if r.Preflight == nil || r.Preflight.Commit != r.BaseCommit || r.Preflight.CI != "local" {
+				t.Fatalf("local preflight: %+v", r.Preflight)
+			}
+			if (s.steps == "clarify" || s.steps == "decline") && r.Baseline != nil {
+				t.Fatalf("unexpected baseline for %s: %+v", s.steps, r.Baseline)
+			}
+			if r.Baseline != nil {
+				before, err := os.ReadFile(log + ".baseline")
+				if err != nil || strings.Count(string(before), "\n") != 1 || !strings.Contains(string(before), "read-only") {
+					t.Fatalf("expected assessment before baseline and implementation after it, calls %q, error %v", before, err)
+				}
+			}
+			if r.Candidate != "" && (r.Baseline == nil || r.Baseline.Fingerprint != r.BaseCommit || r.Baseline.Exit != 0) {
+				t.Fatalf("candidate without passing pinned baseline: %+v", r.Baseline)
+			}
 			if r.Candidate != "" {
 				if r.Candidate == repo || !strings.Contains(string(out), "Candidate: "+r.Candidate) || strings.TrimSpace(command(t, r.Candidate, "git", "rev-parse", "HEAD")) != r.BaseCommit {
 					t.Fatal("missing or wrong candidate")
@@ -215,6 +234,10 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess":
+				if r.Candidate != "" || !strings.Contains(r.Reason, "baseline[1]") || len(r.Attempts) != 1 {
+					t.Fatalf("failed baseline reached implementation: %+v", r)
+				}
 			case "assess change-config":
 				if len(r.Checks) != 0 || !strings.Contains(r.Reason, "smith.yaml") || len(r.Attempts) != 2 {
 					t.Fatalf("configuration override: %d attempts, %d checks, reason %q", len(r.Attempts), len(r.Checks), r.Reason)

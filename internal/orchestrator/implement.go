@@ -20,6 +20,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 	if err != nil {
 		return err
 	}
+	r.provisioned = true
 	p := &r.Progress
 	r.probeName = probe
 	if p.Iteration == 0 {
