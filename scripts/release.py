@@ -88,8 +88,10 @@ def select_artifact(tag, sha, run_id, candidate):
     return candidate
 
 
-def find_release(tag, sha, notes, hashes):
-    release = lookup(tag)
+def find_release(tag, sha, notes, hashes, release_id=None):
+    # The paginated list may lag a write. Follow the exact release once
+    # its identity is known, including when checking newly uploaded assets.
+    release = lookup(tag) if release_id is None else api(f"/releases/{release_id}")
     if not release:
         return None, set()
     body = release["body"]
@@ -97,7 +99,7 @@ def find_release(tag, sha, notes, hashes):
         # Another complete attempt may have produced identical verified bytes.
         body = re.sub(r"<!-- artifact [0-9]+ -->$", "", body)
         notes = re.sub(r"<!-- artifact [0-9]+ -->$", "", notes)
-    require(release["target_commitish"] == sha
+    require(release["tag_name"] == tag and release["target_commitish"] == sha
             and body == notes and release["author"]["login"] == BOT
             and not release["prerelease"], "Conflicting release")
     found = set()
@@ -117,7 +119,7 @@ def upload(tag, path):
 def recheck_draft(tag, sha, notes, hashes, expected_id):
     current(sha)
     require(check_tag(tag, sha), "Missing tag")
-    draft, existing = find_release(tag, sha, notes, hashes)
+    draft, existing = find_release(tag, sha, notes, hashes, expected_id)
     require(draft and draft["draft"] and draft["id"] == expected_id, "Draft changed")
     return existing
 
@@ -134,9 +136,10 @@ def publish(sha, tag, notes, directory):
     if not release:
         current(sha)
         require(check_tag(tag, sha), "Missing tag")
-        api("/releases", "POST", {"tag_name": tag, "target_commitish": sha,
-                                  "name": tag, "body": notes, "draft": True})
-        release, found = find_release(tag, sha, notes, hashes)
+        created = api("/releases", "POST", {"tag_name": tag, "target_commitish": sha,
+                                           "name": tag, "body": notes, "draft": True})
+        release, found = find_release(tag, sha, notes, hashes, created["id"])
+        require(release and release["id"] == created["id"] and release["draft"], "Unexpected draft")
     require(release, "Missing release")
     if release["draft"]:
         for name in sorted(hashes.keys() - found):
@@ -152,7 +155,7 @@ def publish(sha, tag, notes, directory):
                     and (match := re.fullmatch(r"v0\.1\.([0-9]+)", item["tag_name"])))
         api("/releases/" + str(release["id"]), "PATCH",
             {"draft": False, "make_latest": "false" if newer else "true"})
-    release, found = find_release(tag, sha, notes, hashes)
+    release, found = find_release(tag, sha, notes, hashes, release["id"])
     require(release and not release["draft"] and found == hashes.keys()
             and check_tag(tag, sha), "Incomplete publication")
 

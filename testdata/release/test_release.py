@@ -35,6 +35,8 @@ class ReleaseTest(unittest.TestCase):
 
     def api(self, path, method="GET", data=None):
         if method == "GET":
+            if path == "/releases/1":
+                return self.releases[-1]
             if path == f"/compare/{self.sha}...{self.tip}":
                 return dict(status=self.comparison)
             if path == "/actions/runs/42":
@@ -54,6 +56,7 @@ class ReleaseTest(unittest.TestCase):
             self.refs.append(dict(ref=data["ref"], object=dict(type="commit", sha=data["sha"])))
         elif path == "/releases":
             self.releases.append(dict(**data, assets=[], id=1, prerelease=False, author=dict(login=r.BOT)))
+            return self.releases[-1]
         elif path == "/releases/1":
             self.releases[-1].update(data)
         else:
@@ -84,6 +87,13 @@ class ReleaseTest(unittest.TestCase):
         self.writes.clear()
         self.publish()
         self.assertEqual(self.writes, [])
+
+    def test_delayed_release_listing(self):
+        with patch.object(r, "lookup", return_value=None):
+            self.publish()
+        self.assertEqual(len(self.releases), 1)
+        self.assertFalse(self.releases[0]["draft"])
+        self.assertEqual(len(self.releases[0]["assets"]), 5)
 
     def test_conflict(self):
         self.interrupt = True
