@@ -166,7 +166,7 @@ func TestInstall(t *testing.T) {
 	case "docs", "retry", "weak", "sleep", "denied":
 		result["summary"] = "PRIVATE_WORKER_SUMMARY"
 		if step == "retry" && (!strings.Contains(string(b), "Host check failed") ||
-			!strings.Contains(string(b), "make verify failed: Missing installation guidance")) {
+			!strings.Contains(string(b), "verify[1] make verify failed: README.md:1: Missing installation guidance") && !strings.Contains(string(b), "verify[1] make test failed: README.md:1: Installation guidance not found")) {
 			panic("missing feedback")
 		}
 		write("README.md", "Install Go first")
@@ -177,6 +177,9 @@ func TestInstall(t *testing.T) {
 			write(log+".sleep", "ready")
 			must(exec.Command("sleep", "60").Run())
 		}
+	case "skip-test":
+		write("README.md", "Install Go first")
+		write("test", "shadow target")
 	case "ignored":
 		write("README.md", "Install Go first")
 		write("proof.out", "second criterion")

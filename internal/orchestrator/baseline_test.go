@@ -1,12 +1,54 @@
 package orchestrator
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"smith/internal/sandbox"
 	"smith/internal/session"
 )
+
+type changedWorkspace struct {
+	sandbox.Workspace
+	calls int
+}
+
+func (w *changedWorkspace) ExecuteCandidate(context.Context, string, []string) (sandbox.Output, error) {
+	w.calls++
+	return sandbox.Output{}, nil
+}
+
+func (w *changedWorkspace) Diff(context.Context) ([]string, string, error) {
+	return []string{"README.md"}, "changed", nil
+}
+
+func TestCandidateChangedBetweenCommands(t *testing.T) {
+	w := &changedWorkspace{}
+	r := &run{Engine: Engine{Sandbox: w}, Report: &session.Report{}, verifyCommands: [][]string{{"make", "test"}, {"make", "verify"}}}
+	err := r.verifyConfigured(t.Context(), 1, "original")
+	if err == nil || !strings.Contains(err.Error(), "tested contents changed") || w.calls != 1 || len(r.Checks) != 1 || r.Checks[0].Exit == 0 {
+		t.Fatalf("changed candidate: %d calls, checks %+v, error %v", w.calls, r.Checks, err)
+	}
+}
+
+func TestRequiredChecksOnRecovery(t *testing.T) {
+	first := session.Check{ID: "1-verify-1", Attempt: 1, Command: "make test", Fingerprint: "original"}
+	second := session.Check{ID: "1-verify-2", Attempt: 1, Command: "make verify", Fingerprint: "original"}
+	r := &run{Report: &session.Report{}, verifyCommands: [][]string{{"make", "test"}, {"make", "verify"}}}
+	for _, checks := range [][]session.Check{{first}, {second}, {second, first}, {first, first, second}} {
+		r.Checks = checks
+		if err := r.requireChecks(1, "original"); err == nil {
+			t.Fatalf("accepted invalid evidence: %+v", checks)
+		}
+	}
+	r.Checks = []session.Check{first, second}
+	if err := r.requireChecks(1, "original"); err != nil {
+		t.Fatalf("rejected complete evidence: %v", err)
+	}
+}
 
 func TestProtected(t *testing.T) {
 	for _, name := range []string{
@@ -32,14 +74,18 @@ func TestVerificationRejectsStalePatch(t *testing.T) {
 	t.Chdir(dir)
 	tools := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tools, "codex"), []byte(`#!/bin/sh
-[ "$1 $2 $3 $4" = "sandbox -P :workspace --" ] || exit 2
-shift 4
+[ "$1 $2 $3" = "sandbox -P :workspace" ] || exit 2
+shift 3
+[ "$1" != "--allow-unix-socket" ] || shift 2
+[ "$1" = "--" ] || exit 2
+shift
 exec "$@"
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", tools+":"+os.Getenv("PATH"))
-	for name, body := range map[string]string{"Makefile": "verify:\n\t@echo extra >> README.md\n", "README.md": "baseline"} {
+	t.Setenv("FAKE_LOG", filepath.Join(tools, "ran"))
+	for name, body := range map[string]string{"Makefile": "verify:\n\t@touch \"$$FAKE_LOG\"\n\t@echo extra >> README.md\n", "README.md": "baseline"} {
 		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -54,6 +100,7 @@ exec "$@"
 		t.Fatal(err)
 	}
 	r := localRun(&session.Report{BaseCommit: base})
+	r.verifyCommands = [][]string{{"make", "verify"}}
 	_, _, err = r.Sandbox.Checkout(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +120,14 @@ exec "$@"
 
 	story := Story{Criteria: []string{`README.md contains "expected"`}}
 	err = r.verify(t.Context(), story, []assertion{bind(story.Criteria[0])}, 1)
-	if err == nil || err.Error() != "tested contents changed" {
+	if err == nil || !strings.Contains(err.Error(), "runner or sandbox failure") {
 		t.Fatalf("expected stale patch rejection, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tools, "ran")); err != nil {
+		t.Fatalf("verification recipe did not run: %v", err)
+	}
+	if data, err := os.ReadFile("README.md"); err != nil || string(data) != "expected" {
+		t.Fatalf("verification altered retained candidate: %q, %v", data, err)
 	}
 }
 

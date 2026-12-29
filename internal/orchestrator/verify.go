@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"smith/internal/session"
 )
@@ -33,6 +34,87 @@ func (r *run) check(ctx context.Context, scratch string, n int, hash, label, nam
 	c.Diagnostic = bounded(string(out))
 	r.Checks = append(r.Checks, c)
 	return c, r.Record("output", c)
+}
+
+func (r *run) verifyConfigured(ctx context.Context, attempt int, hash string) error {
+	if len(r.verifyCommands) == 0 {
+		return fmt.Errorf("missing candidate verification commands")
+	}
+	for i, command := range r.verifyCommands {
+		c := session.Check{
+			ID: fmt.Sprintf("%d-verify-%d", attempt, i+1), Attempt: attempt,
+			Command: strings.Join(command, " "), Fingerprint: hash, Exit: -1,
+		}
+		if err := r.Record("intent", c); err != nil {
+			return err
+		}
+		start := time.Now()
+		err := r.runCandidateCommand(ctx, &c, command, i+1)
+		c.Elapsed = time.Since(start)
+		r.Checks = append(r.Checks, c)
+		if logErr := r.Record("output", c); logErr != nil {
+			return logErr
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *run) runCandidateCommand(ctx context.Context, c *session.Check, command []string, index int) error {
+	label := fmt.Sprintf("verify[%d] %s", index, c.Command)
+	result, err := r.Sandbox.ExecuteCandidate(ctx, c.Fingerprint, command)
+	if err != nil {
+		c.Diagnostic = "runner or sandbox failure"
+		return fmt.Errorf("%s: %s", label, c.Diagnostic)
+	}
+	_, after, err := r.Sandbox.Diff(ctx)
+	if err != nil || after != c.Fingerprint || !r.Sandbox.Intact() {
+		c.Diagnostic = "tested contents changed"
+		return fmt.Errorf("%s: %s", label, c.Diagnostic)
+	}
+	c.Exit = result.Exit
+	detail := string(result.Stdout) + string(result.Stderr)
+	c.Diagnostic = bounded(private.ReplaceAllString(detail, "[redacted]"))
+	if c.Exit == 0 {
+		return nil
+	}
+	if c.Exit == 126 || c.Exit == 127 || c.Exit < 0 || c.Exit > 128 {
+		return fmt.Errorf("%s: check the runner, tool availability and permissions", label)
+	}
+	if cause := infrastructureFailure(detail); cause != "" {
+		return fmt.Errorf("%s: %s", label, cause)
+	}
+	// A correction requires a diagnostic tied to a changed path.
+	diagnostic, err := classify(detail, r.ChangedPaths)
+	if err != nil || diagnostic == "" {
+		return fmt.Errorf("%s: failure could not be attributed to the candidate, inspect the runner and checks", label)
+	}
+	return checkFailure(label, diagnostic)
+}
+
+// requireChecks enforces the ordered, successful checks for this exact
+// attempt at review and publication, including after a worker restarts.
+func (r *run) requireChecks(attempt int, hash string) error {
+	if attempt < 1 || hash == "" || len(r.verifyCommands) == 0 {
+		return fmt.Errorf("missing candidate verification evidence")
+	}
+	index := 0
+	for _, c := range r.Checks {
+		if c.Attempt != attempt || !strings.HasPrefix(c.ID, fmt.Sprintf("%d-verify-", attempt)) {
+			continue
+		}
+		if index >= len(r.verifyCommands) || c.ID != fmt.Sprintf("%d-verify-%d", attempt, index+1) ||
+			c.Command != strings.Join(r.verifyCommands[index], " ") || c.Exit != 0 || c.Fingerprint != hash {
+			return fmt.Errorf("invalid candidate verification evidence for verify[%d]", index+1)
+		}
+		index++
+	}
+	if index != len(r.verifyCommands) {
+		return fmt.Errorf("missing candidate verification evidence for verify[%d]", index+1)
+	}
+	return nil
 }
 
 func bounded(s string) string {
@@ -103,16 +185,8 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	if err := r.probe(ctx, scratch, n, hash); err != nil {
 		return err
 	}
-	args, err := r.Sandbox.VerifyArgs(ctx, hash)
-	if err != nil {
+	if err := r.verifyConfigured(ctx, n, hash); err != nil {
 		return err
-	}
-	gate, err := r.check(ctx, scratch, n, hash, "verify", "make", args...)
-	if err != nil {
-		return err
-	}
-	if gate.Exit != 0 {
-		return checkFailure("make verify", gate.Diagnostic)
 	}
 	type flagCheck struct {
 		flag string

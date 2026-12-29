@@ -25,7 +25,7 @@ import (
 )
 
 func engine() orchestrator.Engine {
-	return orchestrator.Engine{Sandbox: &worktree.Driver{IsolateVerification: true}, Runtime: codex.Adapter{}, Defaults: codex.Defaults(), Host: host.Client{}}
+	return orchestrator.Engine{Sandbox: &worktree.Driver{}, Runtime: codex.Adapter{}, Defaults: codex.Defaults(), Host: host.Client{}}
 }
 
 func handler(root string, start func(string)) http.Handler {

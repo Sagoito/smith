@@ -12,8 +12,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Validate the pinned file before dispatch. The current runner supports
-// only its existing verification gate. A declaration cannot replace it.
+// validateConfig resolves the pinned commands before dispatch. The host
+// always requires its full verification gate.
 func (r *run) validateConfig(data []byte, readSkill func(string) ([]byte, error)) error {
 	if !utf8.Valid(data) {
 		return errors.New("smith.yaml: save the file as UTF-8")
@@ -45,18 +45,17 @@ func (r *run) validateConfig(data []byte, readSkill func(string) ([]byte, error)
 	if v == nil || v.Tag != "!!int" || v.Decode(&version) != nil || version != 1 {
 		return errors.New("smith.yaml: version must be the integer 1")
 	}
-	for _, stage := range []string{"setup", "baseline", "verify"} {
-		if err := checkCommands(stage, fields[stage]); err != nil {
-			return err
-		}
+	r.setup, err = checkCommands("setup", fields["setup"])
+	if err != nil {
+		return err
 	}
-	if setup := fields["setup"]; setup != nil {
-		if err := setup.Decode(&r.setup); err != nil {
-			return errors.New("smith.yaml: use a list of setup argument lists")
-		}
+	r.baseline, err = checkCommands("baseline", fields["baseline"])
+	if err != nil {
+		return err
 	}
-	if err := fields["baseline"].Decode(&r.baseline); err != nil {
-		return errors.New("smith.yaml: use a list of baseline argument lists")
+	r.verifyCommands, err = checkCommands("verify", fields["verify"])
+	if err != nil {
+		return err
 	}
 	return checkKnowledge(fields["knowledge"], readSkill)
 }
@@ -116,34 +115,46 @@ func configFields(n *yaml.Node, path string, names ...string) (map[string]*yaml.
 	return fields, nil
 }
 
-func checkCommands(stage string, n *yaml.Node) error {
+func checkCommands(stage string, n *yaml.Node) ([][]string, error) {
 	if stage == "setup" && n == nil {
-		return nil
+		return nil, nil
 	}
 	if n == nil || n.Kind != yaml.SequenceNode || (stage != "setup" && len(n.Content) == 0) {
-		return fmt.Errorf("smith.yaml: %s requires a command list", stage)
+		return nil, fmt.Errorf("smith.yaml: %s requires a command list", stage)
 	}
+	var commands [][]string
 	for i, command := range n.Content {
 		path := fmt.Sprintf("smith.yaml: %s[%d]", stage, i+1)
 		if command.Kind != yaml.SequenceNode || len(command.Content) == 0 {
-			return fmt.Errorf("%s: use a nonempty argument list", path)
+			return nil, fmt.Errorf("%s: use a nonempty argument list", path)
 		}
 		var args []string
 		for _, arg := range command.Content {
 			if arg.Tag != "!!str" || arg.Value == "" || strings.ContainsRune(arg.Value, 0) {
-				return fmt.Errorf("%s: arguments must be nonempty strings without NUL", path)
+				return nil, fmt.Errorf("%s: arguments must be nonempty strings without NUL", path)
 			}
 			args = append(args, arg.Value)
 		}
-		if stage == "setup" {
+		switch stage {
+		case "setup":
 			if !slices.Equal(args, []string{"go", "mod", "download"}) && !slices.Equal(args, []string{"make", "tools"}) {
-				return fmt.Errorf("%s: use an approved setup command, go mod download or make tools", path)
+				return nil, fmt.Errorf("%s: use an approved setup command, go mod download or make tools", path)
 			}
-		} else if !slices.Equal(args, []string{"make", "verify"}) || len(n.Content) != 1 {
-			return fmt.Errorf("%s: this runner requires exactly [[make, verify]]", path)
+		case "baseline":
+			if !slices.Equal(args, []string{"make", "verify"}) || len(n.Content) != 1 {
+				return nil, fmt.Errorf("%s: this runner requires exactly [[make, verify]]", path)
+			}
+		case "verify":
+			if i == len(n.Content)-1 && slices.Equal(args, []string{"make", "verify"}) {
+				break
+			}
+			if !slices.Equal(args, []string{"make", "test"}) || len(n.Content) != 2 || i != 0 {
+				return nil, fmt.Errorf("%s: use make verify, optionally preceded by make test", path)
+			}
 		}
+		commands = append(commands, args)
 	}
-	return nil
+	return commands, nil
 }
 
 func checkKnowledge(n *yaml.Node, readSkill func(string) ([]byte, error)) error {

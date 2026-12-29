@@ -81,6 +81,8 @@ func TestConfigBeforeAssessment(t *testing.T) {
 		{"NUL", valid + "setup: [[make, \"tools\\0\"]]\n", "setup[1]"},
 		{"unknown knowledge field", valid + "knowledge: {permissions: []}\n", "unknown"},
 		{"weak gate", strings.Replace(valid, "verify: [[make, verify]]", "verify: [[make, test]]", 1), "verify[1]"},
+		{"missing final gate", strings.Replace(valid, "verify: [[make, verify]]", "verify: [[make, test], [make, test]]", 1), "verify[2]"},
+		{"unapproved target", strings.Replace(valid, "verify: [[make, verify]]", "verify: [[make, other], [make, verify]]", 1), "verify[1]"},
 		{"unapproved tool", valid + "knowledge: {mcp: [{server: handbook, tool: read_page, resources: [runbooks/build], roles: [assessor]}]}\n", "knowledge.mcp"},
 		{"unknown skill", valid + "knowledge: {skills: [{name: other, roles: [engineer]}]}\n", "knowledge.skills"},
 		{"missing skill", valid + "knowledge: {skills: [{name: code-review, roles: [reviewer]}]}\n", "skills/code-review/SKILL.md"},

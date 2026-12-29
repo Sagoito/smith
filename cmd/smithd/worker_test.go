@@ -143,8 +143,8 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		write(file, "base rules: "+file)
 	}
 	write("README.md", "baseline")
-	write("smith.yaml", string(config))
-	write("Makefile", "verify:\n\t@grep -qx 'baseline' README.md || grep -q 'Install Go first' README.md\n")
+	write("smith.yaml", strings.Replace(string(config), "verify: [[make, verify]]", "verify: [[make, test], [make, verify]]", 1))
+	write("Makefile", "test:\n\t@grep -q 'Install Go first' README.md\nverify:\n\t@grep -qx 'baseline' README.md || grep -q 'Install Go first' README.md\n")
 	command("init", "-q", "-b", "main")
 	command("add", ".")
 	command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
@@ -232,6 +232,9 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	}
 	if r.Baseline == nil || r.Baseline.Fingerprint != r.BaseCommit || r.Baseline.Exit != 0 || r.Preflight == nil || r.Preflight.CI != "success" || r.Preflight.Commit != r.BaseCommit {
 		t.Fatalf("missing pinned base evidence: %+v, %+v", r.Preflight, r.Baseline)
+	}
+	if len(r.Checks) != 3 || r.Checks[0].Command != "make test" || r.Checks[1].Command != "make verify" || r.Checks[0].Fingerprint != r.Review.Fingerprint || r.Checks[1].Fingerprint != r.Review.Fingerprint {
+		t.Fatalf("missing ordered candidate evidence: %+v", r.Checks)
 	}
 	beforeBaseline, err := os.ReadFile(filepath.Join(home, "crashed.baseline"))
 	if err != nil || string(beforeBaseline) != "call\n" {

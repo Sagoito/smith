@@ -21,12 +21,13 @@ func checkFailure(check, detail string) error {
 }
 
 func infrastructureFailure(detail string) string {
-	for _, service := range []string{"fetching vulnerabilities", "TLS handshake timeout", "network is unreachable", "connection refused", "proxy unavailable", "no such host"} {
+	detail = strings.ToLower(detail)
+	for _, service := range []string{"fetching vulnerabilities", "tls handshake timeout", "network is unreachable", "connection refused", "proxy unavailable", "no such host"} {
 		if strings.Contains(detail, service) {
 			return "required service unavailable, check the runner network and caches"
 		}
 	}
-	for _, runner := range []string{"no such file or directory", "command not found", "permission denied", "no space left on device"} {
+	for _, runner := range []string{"no such file or directory", "command not found", ": not found", "permission denied", "no space left on device", "no rule to make target", "error 127", "error 126"} {
 		if strings.Contains(detail, runner) {
 			return "runner failure, check tools, permissions and workspace capacity"
 		}

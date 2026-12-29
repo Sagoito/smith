@@ -26,8 +26,8 @@ and keep your story file outside the clone or committed.
 
 The base commit must contain a regular [smith.yaml](../smith.yaml) file at
 the repository root. See the [version 1 contract](../specs/015-smith-yaml/contracts/smith-yaml.md).
-The current host accepts only the existing `make verify` gate for both
-check lists and the setup commands shown in the example. Warm the Go
+The host requires `make verify` for the baseline and as the final candidate
+check. A repository can add `make test` before the candidate gate. Warm the Go
 module cache with the commands below. Smith runs setup in a disposable
 copy of the pinned tree before assessment, using an offline module proxy
 and private build cache. It retains only the approved verification tools
@@ -43,6 +43,12 @@ Only an actionable assessment runs the baseline. Smith runs `make verify`
 on a fresh snapshot of the pinned tree before creating a candidate. A failure
 stops implementation. The private report records the base check separately
 from the checks on the proposed change.
+
+Each configured candidate command runs in a fresh sandbox snapshot built
+from the pinned tree and the fingerprinted edits. Ignored files cannot
+supply a passing check. Smith stops on missing commands, stale evidence
+or runner failures. A diagnostic tied to a changed file can trigger a
+correction. The next attempt runs every configured command again.
 
 ```sh
 demo=$(mktemp -d) || exit 1

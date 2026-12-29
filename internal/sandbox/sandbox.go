@@ -41,10 +41,10 @@ type Repository interface {
 }
 
 type Verification interface {
-	ExecuteBase(ctx context.Context, name string, args ...string) (Output, error)
+	ExecuteBase(ctx context.Context, command []string) (Output, error)
+	ExecuteCandidate(ctx context.Context, fingerprint string, command []string) (Output, error)
 	Intact() bool
 	Scratch() (string, error)
-	VerifyArgs(ctx context.Context, fingerprint string) ([]string, error)
 	Probes(ctx context.Context, base string) ([]string, error)
 	WriteProbe(name string, source []byte) (string, error)
 	TestSources(ctx context.Context, base, path string) (before, after []byte, err error)

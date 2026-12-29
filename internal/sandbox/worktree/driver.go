@@ -16,12 +16,11 @@ import (
 
 // Driver owns the process working directory during a single run.
 type Driver struct {
-	IsolateVerification bool
-	base, fingerprint   string
-	trusted             baseline
-	original            string
-	config              []byte
-	configExecutable    bool
+	base             string
+	trusted          baseline
+	original         string
+	config           []byte
+	configExecutable bool
 }
 
 // Reserve enough room for at least a full source snapshot. Larger build
@@ -150,25 +149,29 @@ func (d *Driver) Origin(ctx context.Context, push bool) (string, error) {
 
 func (d *Driver) Intact() bool             { return d.configIntact() && d.trusted.intact() }
 func (d *Driver) Scratch() (string, error) { return os.MkdirTemp(d.trusted.dir, "scratch-") }
-func (d *Driver) VerifyArgs(ctx context.Context, fingerprint string) ([]string, error) {
-	d.fingerprint = fingerprint
-	return d.trusted.verifyArgs(ctx)
-}
 func (d *Driver) Execute(ctx context.Context, scratch, name string, args ...string) (sandbox.Output, error) {
-	if d.IsolateVerification && name == "make" {
-		// Rebuild the verified view from Git blobs and fingerprinted edits only.
-		// Ignored files in the candidate must never supply verification scripts.
-		v, err := captureViews(ctx, d.base, d.fingerprint)
-		if err != nil {
-			return sandbox.Output{}, err
-		}
-		return d.executeView(ctx, v.selectFiles(true, true), scratch, "verify-", name, args...)
-	}
 	return output(process.Sandbox(ctx, d.trusted.goRoot, scratch, name, args...))
 }
 
-func (d *Driver) ExecuteBase(ctx context.Context, name string, args ...string) (sandbox.Output, error) {
+func (d *Driver) ExecuteBase(ctx context.Context, command []string) (sandbox.Output, error) {
 	files, _, err := readBase(ctx, d.base)
+	if err != nil {
+		return sandbox.Output{}, err
+	}
+	return d.executeView(ctx, files, "baseline-", command)
+}
+
+func (d *Driver) ExecuteCandidate(ctx context.Context, fingerprint string, command []string) (sandbox.Output, error) {
+	// Only pinned Git blobs and fingerprinted edits enter the gate.
+	v, err := captureViews(ctx, d.base, fingerprint)
+	if err != nil {
+		return sandbox.Output{}, err
+	}
+	return d.executeView(ctx, v.selectFiles(true, true), "verify-", command)
+}
+
+func (d *Driver) executeView(ctx context.Context, files sourceView, prefix string, command []string) (sandbox.Output, error) {
+	args, err := d.trusted.verifyArgs(ctx)
 	if err != nil {
 		return sandbox.Output{}, err
 	}
@@ -177,10 +180,6 @@ func (d *Driver) ExecuteBase(ctx context.Context, name string, args ...string) (
 		return sandbox.Output{}, err
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	return d.executeView(ctx, files, scratch, "baseline-", name, args...)
-}
-
-func (d *Driver) executeView(ctx context.Context, files sourceView, scratch, prefix, name string, args ...string) (sandbox.Output, error) {
 	dir, err := os.MkdirTemp(d.trusted.dir, prefix)
 	if err != nil {
 		return sandbox.Output{}, err
@@ -189,7 +188,13 @@ func (d *Driver) executeView(ctx context.Context, files sourceView, scratch, pre
 	if err := files.write(dir); err != nil {
 		return sandbox.Output{}, err
 	}
-	result, err := output(process.SandboxIn(ctx, dir, d.trusted.goRoot, scratch, name, args...))
+	// A file or directory named after a Make target can make the recipe
+	// appear up to date without running it.
+	if _, err := os.Lstat(filepath.Join(dir, command[1])); !os.IsNotExist(err) {
+		return sandbox.Output{}, fmt.Errorf("verification target is shadowed by a source path")
+	}
+	args = append(args, command[1:]...)
+	result, err := output(process.SandboxIn(ctx, dir, d.trusted.goRoot, scratch, command[0], args...))
 	if err == nil && !files.intact(dir) {
 		return sandbox.Output{}, fmt.Errorf("verification changed source view")
 	}

@@ -66,6 +66,7 @@ stage and revision whose behavior was observed.
 
 ## Assumptions
 
-This issue defines the contract. The current CLI and daemon still use
-their existing verification flow. Issues #26–#30 cover implementation.
+Issues #26–#29 implement the contract in the CLI and daemon. Both run
+`make verify` on the base and candidate. The candidate can also require
+`make test` first. Issue #30 covers initialization.
 M6 will exercise a real read-only integration.
