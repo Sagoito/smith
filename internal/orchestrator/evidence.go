@@ -285,6 +285,9 @@ func (r *run) verifiedEvidence(e session.Evidence, c session.Check, attempt int,
 
 // requireCoverage recomputes the decision before publication or delivery recovery.
 func (r *run) requireCoverage(attempt int, hash string) error {
+	if r.Regression != nil || slices.ContainsFunc(r.ChangedPaths, protected) {
+		return fmt.Errorf("test or policy change requires human review")
+	}
 	if err := r.requireChecks(attempt, hash); err != nil {
 		return err
 	}

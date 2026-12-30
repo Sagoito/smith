@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -69,7 +70,8 @@ func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules string, stream
 	// On macOS the daemon's integration test binds a Unix socket under
 	// TMPDIR. Grant only the disposable verification directory, never
 	// the operator's socket or a host service.
-	if runtime.GOOS == "darwin" && dir != "" && name == "make" && modules == "" {
+	fullSuite := name == "go" && slices.Equal(args, []string{"test", "-json", "-count=1", "./..."})
+	if runtime.GOOS == "darwin" && dir != "" && (name == "make" || fullSuite) && modules == "" {
 		command = append(command, "--allow-unix-socket", scratch)
 	}
 	launcher := `printf 'smith-check-started\n'; exec "$@"`

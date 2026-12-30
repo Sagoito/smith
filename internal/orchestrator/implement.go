@@ -102,6 +102,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		if !resumeReview {
 			r.Evidence = nil
 			r.Coverage = nil
+			r.Regression = nil
 			p.Reviewer = nil
 		}
 		var res runtime.Result

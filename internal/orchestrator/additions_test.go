@@ -22,7 +22,10 @@ func TestAddedTests(t *testing.T) {
 		{"insert", base, header + extra + "\n" + old, []string{"TestExtra"}},
 		{"append", base, base + "\n" + extra, []string{"TestExtra"}},
 		{"multiple", "", header + old + extra, []string{"TestOld", "TestExtra"}},
-		{"changed assertion", base, header + extra + strings.Replace(old, "Error", "Log", 1), nil},
+		{"changed assertion", base, header + extra + strings.Replace(old, "Error", "Log", 1), []string{"TestExtra", "TestOld"}},
+		{"edited", base, strings.Replace(base, "1", "2", 1), []string{"TestOld"}},
+		{"changed signature", base, strings.Replace(base, "t *testing.T", "x *testing.T", 1), nil},
+		{"helper edit", base + "func helper() {}\n", base + "func helper() { panic(1) }\n", nil},
 		{"deleted", base, "", nil},
 		{"renamed", base, header + extra, nil},
 		{"duplicate", "", header + extra + extra, nil},
@@ -37,8 +40,8 @@ func TestAddedTests(t *testing.T) {
 		{"no change", base, base, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := addedTests([]byte(tc.before), []byte(tc.after)); !slices.Equal(got, tc.want) {
-				t.Fatalf("addedTests = %v, want %v", got, tc.want)
+			if got := changedTests([]byte(tc.before), []byte(tc.after)).names(); !slices.Equal(got, tc.want) {
+				t.Fatalf("changedTests = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -63,7 +66,7 @@ func TestInspectTestUsesBase(t *testing.T) {
 	}
 	check := func(want ...string) {
 		t.Helper()
-		if got := (&run{Engine: localEngine()}).inspectTest(t.Context(), "HEAD", path); !slices.Equal(got, want) {
+		if got := (&run{Engine: localEngine()}).inspectTest(t.Context(), "HEAD", path).names(); !slices.Equal(got, want) {
 			t.Fatalf("inspectTest = %v, want %v", got, want)
 		}
 	}
@@ -82,7 +85,7 @@ func TestInspectTestUsesBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(weaker + addition)
-	check()
+	check("TestNew", "TestOld")
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

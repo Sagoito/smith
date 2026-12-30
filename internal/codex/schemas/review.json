@@ -4,6 +4,18 @@
   "properties": {
     "decision": {"type": "string", "enum": ["approve", "reject", "uncertain"]},
     "reason": {"type": "string"},
+    "tests": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {"type": "string", "enum": ["confirmed", "unrelated", "weakened", "inconclusive"]},
+        "fingerprint": {"type": "string"},
+        "check_ids": {"type": "array", "items": {"type": "string"}},
+        "failure": {"type": "string"},
+        "criteria": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["verdict", "fingerprint", "check_ids", "failure", "criteria"]
+    },
     "claims": {
       "type": "array",
       "items": {
@@ -32,5 +44,5 @@
       }
     }
   },
-  "required": ["decision", "reason", "claims"]
+  "required": ["decision", "reason", "claims", "tests"]
 }

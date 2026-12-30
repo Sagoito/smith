@@ -133,6 +133,7 @@ func (r *run) review(reason string) {
 func (r *run) verify(ctx context.Context, s Story, checks []assertion, n int) error {
 	r.LastStage = "verification"
 	r.Evidence = nil
+	r.Regression = nil
 	paths, hash, err := r.Sandbox.Diff(ctx)
 	if err != nil {
 		return err
@@ -329,22 +330,41 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 		}
 		relevant = true
 	}
-	if r.Outcome == "needs_review" {
-		return nil
-	}
 	if len(changedTests) > 0 {
-		reason, names := r.testBlocker(ctx, r.BaseCommit, changedTests)
-		if len(names) > 0 {
-			detail, err := r.replayTests(ctx, n, hash, path.Dir(changedTests[0]), names)
+		reason, changes := r.testBlocker(ctx, r.BaseCommit, changedTests)
+		reg := &session.Regression{
+			Base: r.BaseCommit, Fingerprint: hash, Package: path.Dir(changedTests[0]),
+			Added: changes.added, Edited: changes.edited, Status: "unavailable", Explanation: reason,
+		}
+		r.Regression = reg
+		for _, c := range r.Checks {
+			if c.Attempt == n && c.Fingerprint == hash && c.Observation != nil {
+				reg.Alternatives = append(reg.Alternatives, c.ID)
+			}
+		}
+		for _, e := range r.Evidence {
+			if e.Outcome == "verified" {
+				reg.Alternatives = append(reg.Alternatives, e.CheckID)
+			}
+		}
+		if len(changes.names()) > 0 {
+			detail, err := r.replayTests(ctx, n, hash, reg.Package, changes)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			if err != nil {
-				detail = "execution inconclusive: " + bounded(err.Error())
+				return err
 			}
+			reg.Explanation = detail
 			reason += ". " + detail
 		}
+		if r.Outcome == "needs_review" {
+			reason = r.Reason + ". " + reason
+		}
 		r.review(reason)
+		return nil
+	}
+	if r.Outcome == "needs_review" {
 		return nil
 	}
 	if !relevant {

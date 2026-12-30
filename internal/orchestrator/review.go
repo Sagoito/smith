@@ -17,6 +17,7 @@ type reviewInput struct {
 	Paths       []string
 	Checks      []session.Check
 	Evidence    []session.Evidence
+	Regression  *session.Regression
 	Blocker     string
 }
 
@@ -25,7 +26,7 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if (r.Unattended || slices.Contains(r.ChangedPaths, sandbox.ConfigFile)) && r.blockPolicy(hash) {
 		return nil
 	}
-	input := reviewInput{Story: r.resolvedStory(), Fingerprint: hash, Paths: r.ChangedPaths, Evidence: r.Evidence}
+	input := reviewInput{Story: r.resolvedStory(), Fingerprint: hash, Paths: r.ChangedPaths, Evidence: r.Evidence, Regression: r.Regression}
 	for _, check := range r.Checks {
 		if check.Attempt == attempt {
 			input.Checks = append(input.Checks, check)
@@ -93,8 +94,18 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if rows != nil {
 		r.Coverage = rows
 	}
+	if err == nil {
+		err = r.reviewRegression(attempt, hash, res.Tests)
+	}
 	if err != nil {
 		r.review("invalid independent review evidence: " + err.Error())
+		return nil
+	}
+	if r.Regression != nil {
+		if input.Blocker == "" {
+			input.Blocker = "test change requires human review"
+		}
+		r.review(input.Blocker + ". Regression evidence: " + r.Regression.Verdict)
 		return nil
 	}
 	switch {

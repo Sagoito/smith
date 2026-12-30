@@ -299,12 +299,14 @@ and scratch space. Smith checks source contents afterward. A different
 set of named tests, a new skip or an incomplete event stream makes the
 comparison inconclusive.
 
-The replay currently covers one package of additions in a root Go module.
+The [replay](../specs/018-regression-replay/spec.md) covers additions and
+isolated test body edits in one package of a root Go module.
 The original suite runs across that module. A 32 MiB combined snapshot
 limit bounds source bytes in memory. Larger trees, symlinks, submodules
 and projects that need ignored files or a live checkout can require
 manual verification. A recorded base failure is evidence for review.
-Only the existing criterion checks can establish story coverage.
+Independent review can link a confirmed comparison to a test criterion.
+The host checks the original outcomes, selected test results and references.
 
 ### Replay diagnostics
 
@@ -348,7 +350,8 @@ workspace profile. A separate private scratch directory supplies `TMPDIR`,
 `HOME` and `XDG_CACHE_HOME` for temporary files, configuration and caches.
 
 On macOS, [SandboxIn](../internal/process/exec.go) grants Unix socket access
-only under that scratch directory for isolated `make` commands.
+only under that scratch directory for isolated `make` commands and the
+full-suite replay `go test -json -count=1 ./...`.
 [TestDaemonStop](../cmd/smithd/worker_test.go) creates its own temporary
 repository and binds a Unix socket under `TMPDIR` to test daemon shutdown.
 The grant excludes the operator's daemon socket and other host services.

@@ -45,6 +45,7 @@ func TestRun(t *testing.T) {
 	cases := []scenario{
 		{"version", "assess version version-review", 0, "completed"},
 		{"issue-version", "assess version version-review", 1, "needs_review"},
+		{"issue-version", "assess version-test version-review", 1, "needs_review"},
 		{"regression", "assess regression version-review", 1, "needs_review"},
 		{"mapped", "probe mapped approve", 0, "completed"},
 		{"mapped", "probe mapped-test approve", 1, "needs_review"},
@@ -70,6 +71,9 @@ func TestRun(t *testing.T) {
 		{"docs", "assess additional approve", 0, "completed"},
 		{"docs", "assess new-test approve", 1, "needs_review"},
 		{"docs", "assess setup-test approve", 1, "needs_review"},
+		{"docs", "assess edited-test approve", 1, "needs_review"},
+		{"docs", "assess misleading-test approve", 1, "needs_review"},
+		{"docs", "assess build-test approve", 1, "needs_review"},
 		{"docs", "assess mixed-tests approve", 1, "needs_review"},
 		{"docs", "assess late-question", 1, "needs_review"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
@@ -103,8 +107,17 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 					t.Fatal(err)
 				}
 			}
-			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
+			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" || s.steps == "assess build-test approve" {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
+			}
+			if s.steps == "assess edited-test approve" || s.steps == "assess misleading-test approve" {
+				put(t, filepath.Join(repo, "old_test.go"), `package main
+import ("testing"; "os"; "strings")
+func TestOld(t *testing.T) {
+ b, err := os.ReadFile("README.md")
+ if err != nil || !strings.Contains(string(b), "hello") { t.Errorf("wrong text: %s", b) }
+}
+`)
 			}
 			if s.steps == "assess wrong retry approve" {
 				put(t, filepath.Join(repo, "Makefile"), "verify:\n\t@grep -qx 'hello' README.md || grep -q 'Install Go first' README.md || { echo 'README.md:1: Missing installation guidance'; exit 1; }\n")
@@ -265,6 +278,25 @@ esac
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "assess version-test version-review":
+				if r.Regression == nil || r.Regression.Verdict != "confirmed" || len(r.Coverage) != 3 || r.Coverage[2].Outcome != "supported" || len(r.Coverage[2].CheckIDs) != 4 {
+					t.Fatalf("issue regression got %+v and %+v, want proof for AC3", r.Regression, r.Coverage)
+				}
+			case "assess edited-test approve", "assess misleading-test approve":
+				want := "confirmed"
+				if s.steps == "assess misleading-test approve" {
+					want = "weakened"
+				}
+				if r.Regression == nil || r.Regression.Verdict != want || len(r.Checks) != 6 || r.Checks[3].Exit != 1 || r.Checks[4].Exit != 1 || r.Checks[5].Exit != 0 || r.Regression.OriginalFailure != r.Checks[3].Diagnostic {
+					t.Fatalf("edited test got %+v and %+v, want %s, six checks ending in exits 1, 1, 0 and OriginalFailure matching original-production", r.Regression, r.Checks, want)
+				}
+			case "assess build-test approve", "assess mixed-tests approve":
+				if r.Regression == nil || r.Regression.Status != "unavailable" || r.Regression.Verdict != "inconclusive" || len(r.Regression.Alternatives) != 1 {
+					t.Fatalf("got %+v, want unavailable, inconclusive and one alternative", r.Regression)
+				}
+				if s.steps == "assess build-test approve" && !strings.Contains(r.Regression.Explanation, "build failed") {
+					t.Fatalf("got %q, want build failed", r.Regression.Explanation)
+				}
 			case "assess version version-review", "assess regression version-review":
 				want := "supported"
 				if s.story == "regression" {
@@ -346,6 +378,13 @@ esac
 				}
 			}
 			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
+				want := "confirmed"
+				if s.steps == "assess setup-test approve" {
+					want = "unrelated"
+				}
+				if r.Regression == nil || r.Regression.Verdict != want {
+					t.Fatalf("regression got %+v, want %s", r.Regression, want)
+				}
 				if len(r.Checks) != 6 || r.Review == nil || !strings.Contains(r.Reason, "added main_test.go TestInstall") || !strings.Contains(r.Reason, "Original named outcomes unchanged (1)") {
 					t.Fatalf("unexpected test review %s, checks %+v", r.Reason, r.Checks)
 				}

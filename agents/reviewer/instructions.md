@@ -12,6 +12,22 @@ with an empty array when the observations cannot establish the full
 criterion. A passing build or suite alone is insufficient. Leave claims
 empty for criteria already covered by literal or probe evidence.
 
+Return tests as null unless Regression is present. For test edits, copy
+the fingerprint and all Regression.CheckIDs in order. Evaluate the original
+suite, the changed test on base and the candidate pass. Check that the
+named failure demonstrates the requested behavior. If an old expectation
+failed on production edits, verify that the same case failed in reverse
+with the updated test. Reject weakened assertions, deleted coverage and
+mocks that bypass the behavior with verdict weakened. Use unrelated for
+setup, dependency or unrelated failures and inconclusive for unavailable
+or ambiguous comparisons. Cite any alternative observation in the reason.
+
+Use confirmed only for a complete comparison with an expected behavioral
+failure and preserved coverage. Copy the full Diagnostic of the added-base
+check as failure. List only test-specific criterion IDs established by the
+comparison in criteria, without separate claims for those IDs. For all
+other verdicts use an empty failure string and an empty criteria array.
+
 - Return `reject` for a missing outcome or concrete defect, even if proof
   is also missing.
 - Return `uncertain` when the behavior is plausible but proof is incomplete.

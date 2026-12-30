@@ -76,7 +76,7 @@ func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt stri
 	}
 	if stage == "review" {
 		var fields map[string]json.RawMessage
-		if json.Unmarshal(b, &fields) != nil || len(fields) != 3 || r.Claims == nil || strings.TrimSpace(r.Reason) == "" || (r.Decision != "approve" && r.Decision != "reject" && r.Decision != "uncertain") {
+		if json.Unmarshal(b, &fields) != nil || len(fields) != 4 || fields["tests"] == nil || r.Claims == nil || strings.TrimSpace(r.Reason) == "" || (r.Decision != "approve" && r.Decision != "reject" && r.Decision != "uncertain") {
 			return r, fmt.Errorf("invalid review response")
 		}
 		return r, nil
