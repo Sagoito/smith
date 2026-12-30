@@ -123,6 +123,46 @@ func TestCoverage(t *testing.T) {
 	}
 }
 
+func TestCoverageCommandObservations(t *testing.T) {
+	const hash = "candidate"
+	silent := runtime.Observation{CheckID: "1-cli-1"}
+	version := runtime.Observation{CheckID: "1-cli-2", Stdout: "dev (unknown)"}
+	help := runtime.Observation{CheckID: "1-cli-5", Stdout: "Usage: smith"}
+	extra := runtime.Observation{CheckID: "1-cli-3", Exit: 2, Stderr: "Usage: smith version"}
+	r := localRun(&session.Report{
+		Checks: []session.Check{
+			{ID: silent.CheckID, Command: "smith version --short", Attempt: 1, Fingerprint: hash, Observation: &silent},
+			{ID: version.CheckID, Command: "smith version", Attempt: 1, Fingerprint: hash, Observation: &version},
+			{ID: help.CheckID, Command: "smith --help", Attempt: 1, Fingerprint: hash, Observation: &help},
+			{ID: extra.CheckID, Command: "smith version extra", Attempt: 1, Fingerprint: hash, Exit: 2, Observation: &extra},
+		},
+	})
+	for _, tc := range []struct {
+		criterion, outcome string
+		observations       []runtime.Observation
+	}{
+		{"smith version --short prints its release.", "contradicted", []runtime.Observation{silent}},
+		{"smith version --short stays silent.", "supported", []runtime.Observation{silent}},
+		{"Preserve the output of smith version and smith --help.", "supported", []runtime.Observation{version, help}},
+		{"Check smith version and smith version --short.", "supported", []runtime.Observation{version, silent}},
+		{"Check smith version and invalid arguments.", "supported", []runtime.Observation{extra, version}},
+	} {
+		r.Evidence = []session.Evidence{{CriterionID: "AC1", Criterion: tc.criterion, Observed: "no trusted assertion"}}
+		claim := runtime.Claim{CriterionID: "AC1", Fingerprint: hash, Outcome: tc.outcome, Observations: tc.observations}
+		rows, err := r.coverage([]string{tc.criterion}, 1, hash, []runtime.Claim{claim})
+		if err != nil || len(rows) != 1 || rows[0].Outcome != tc.outcome || len(rows[0].CheckIDs) != len(tc.observations) {
+			t.Errorf("%q got %+v, %v, want %s with all observations", tc.criterion, rows, err, tc.outcome)
+		}
+		if len(tc.observations) > 1 {
+			claim.Observations = claim.Observations[:1]
+			rows, err := r.coverage([]string{tc.criterion}, 1, hash, []runtime.Claim{claim})
+			if err == nil || len(rows) != 1 || rows[0].Outcome != "missing" {
+				t.Errorf("partial claim got %+v, %v, want missing and rejection", rows, err)
+			}
+		}
+	}
+}
+
 func TestCoverageProbeRecovery(t *testing.T) {
 	const criterion = "Show the saved duration."
 	r := localRun(&session.Report{

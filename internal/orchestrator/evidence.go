@@ -69,13 +69,12 @@ func (g cliGroup) command(attempt, index int) (string, string) {
 }
 
 var testRequirement = regexp.MustCompile(`(?i)\btests?\b`)
-var namedCommand = regexp.MustCompile(`(?i)\bsmith\s+([a-z][a-z-]*|--help)\b`)
+var namedCommand = regexp.MustCompile(`(?i)\bsmith\s+([a-z][a-z-]*|--help)\b(?:(\s+--short)\b)?`)
 
-// validObservation checks the catalog as well as the captured output.
-// CLI output cannot establish a test change or a different named command.
-func validObservation(c session.Check, obs runtime.Observation, criterion string, supported bool) bool {
-	if c.Observation == nil || *c.Observation != obs || c.Exit != obs.Exit || (obs.Stdout == "" && obs.Stderr == "") {
-		return false
+// observedCommand returns the invocation matched by the host record.
+func observedCommand(c session.Check, obs runtime.Observation, supported bool) string {
+	if c.Observation == nil || *c.Observation != obs || c.Exit != obs.Exit {
+		return ""
 	}
 	for _, group := range cliChecks {
 		for i, args := range group.args {
@@ -83,22 +82,17 @@ func validObservation(c session.Check, obs runtime.Observation, criterion string
 			if id != c.ID || command != c.Command {
 				continue
 			}
-			if !supported {
-				return true
-			}
-			if testRequirement.MatchString(criterion) {
-				return false
-			}
-			if named := namedCommand.FindStringSubmatch(criterion); named != nil && !strings.EqualFold(named[1], args[0]) {
-				return false
-			}
+			want := 0
 			if args[len(args)-1] == "extra" {
-				return obs.Exit == 2
+				want = 2
 			}
-			return obs.Exit == 0
+			if supported && obs.Exit != want {
+				return ""
+			}
+			return strings.Join(args, " ")
 		}
 	}
-	return false
+	return ""
 }
 
 func (r *run) observeCLI(ctx context.Context, attempt int, hash string) error {
@@ -222,15 +216,41 @@ func (r *run) coverage(criteria []string, attempt int, hash string, claims []run
 			invalid = fmt.Errorf("invalid observation claim for %s", row.CriterionID)
 			continue
 		}
+		supported := claim.Outcome == "supported"
+		if supported && testRequirement.MatchString(row.Criterion) {
+			invalid = fmt.Errorf("CLI observations cannot establish test changes for %s", row.CriterionID)
+			continue
+		}
+		commands := make(map[string]bool)
+		for _, named := range namedCommand.FindAllStringSubmatch(row.Criterion, -1) {
+			commands[strings.ToLower(strings.Join(strings.Fields(named[1]+named[2]), " "))] = false
+		}
 		var ids []string
 		for _, obs := range claim.Observations {
 			c, ok := checks[obs.CheckID]
-			if !ok || slices.Contains(ids, obs.CheckID) || !validObservation(c, obs, row.Criterion, claim.Outcome == "supported") {
+			command := observedCommand(c, obs, supported)
+			// A usage error can supplement an invocation but cannot
+			// substitute for its normal output.
+			form, extra := strings.CutSuffix(command, " extra")
+			_, named := commands[form]
+			_, parent := commands[strings.TrimSuffix(form, " --short")]
+			relevant := len(commands) == 0 || named || extra && parent
+			if !ok || slices.Contains(ids, obs.CheckID) || command == "" || supported && !relevant {
 				invalid = fmt.Errorf("unverified observation for %s", row.CriterionID)
 				ids = nil
 				break
 			}
+			if named && !extra {
+				commands[command] = true
+			}
 			ids = append(ids, c.ID)
+		}
+		for _, observed := range commands {
+			if supported && !observed && len(ids) != 0 {
+				invalid = fmt.Errorf("missing named command observation for %s", row.CriterionID)
+				ids = nil
+				break
+			}
 		}
 		if len(ids) == 0 {
 			continue
