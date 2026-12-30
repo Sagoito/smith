@@ -71,6 +71,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess additional approve", 0, "completed"},
 		{"docs", "assess new-test approve", 1, "needs_review"},
 		{"docs", "assess setup-test approve", 1, "needs_review"},
+		{"docs", "assess file-test approve", 1, "needs_review"},
 		{"docs", "assess edited-test approve", 1, "needs_review"},
 		{"docs", "assess misleading-test approve", 1, "needs_review"},
 		{"docs", "assess build-test approve", 1, "needs_review"},
@@ -107,7 +108,7 @@ func main(){fmt.Println("Usage: smith doctor")}`} {
 					t.Fatal(err)
 				}
 			}
-			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" || s.steps == "assess build-test approve" {
+			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" || s.steps == "assess build-test approve" || s.steps == "assess file-test approve" {
 				put(t, filepath.Join(repo, "old_test.go"), "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
 			}
 			if s.steps == "assess edited-test approve" || s.steps == "assess misleading-test approve" {
@@ -157,6 +158,10 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 			story, err := filepath.Abs("testdata/stories/" + s.story + ".md")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if s.steps == "assess file-test approve" {
+				story = filepath.Join(tmp, "guide.md")
+				put(t, story, "Add the onboarding guide.\n## Acceptance criteria\n- guide contains \"Install Go first\"")
 			}
 			if strings.Contains(s.steps, " mapped") {
 				story = filepath.Join(tmp, "mapped.md")
@@ -377,7 +382,7 @@ esac
 					t.Fatal(r.Reason)
 				}
 			}
-			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" {
+			if s.steps == "assess new-test approve" || s.steps == "assess setup-test approve" || s.steps == "assess file-test approve" {
 				want := "confirmed"
 				if s.steps == "assess setup-test approve" {
 					want = "unrelated"
@@ -397,6 +402,9 @@ esac
 						want := "missing installation guidance"
 						if s.steps == "assess setup-test approve" {
 							want = "missing setup fixture"
+						}
+						if s.steps == "assess file-test approve" {
+							want = "no such file or directory"
 						}
 						if !strings.Contains(c.Diagnostic, want) || strings.Contains(c.Diagnostic, `"Action":`) {
 							t.Fatal(c.Diagnostic)

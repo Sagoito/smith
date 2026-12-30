@@ -133,9 +133,8 @@ func (run testRun) execute(ctx context.Context, views sandbox.Replay, args []str
 		if message == "" {
 			return nil, fmt.Errorf("no named failure message")
 		}
-		if cause := infrastructureFailure(message); cause != "" {
-			return nil, fmt.Errorf("%s", cause)
-		}
+		// An OS error can be the behavior under test. Preserve the named
+		// message for review against the request and changed test.
 		c.Diagnostic = message
 	} else {
 		c.Diagnostic = fmt.Sprintf("%d named outcomes", events.count())

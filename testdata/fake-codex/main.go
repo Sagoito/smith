@@ -216,6 +216,16 @@ func TestOld(t *testing.T) {
 		write("README.md", "Install Go first")
 		write("main.go", "package main\nfunc candidateOnly() {}")
 		write("main_test.go", "package main\nimport \"testing\"\nfunc TestInstall(t *testing.T) { candidateOnly() }\n")
+	case "file-test":
+		write("guide", "Install Go first")
+		write("main_test.go", `package main
+import ("testing"; "os")
+func TestInstall(t *testing.T) {
+ b, err := os.ReadFile("guide")
+ if err != nil { t.Fatal(err) }
+ if string(b) != "Install Go first" { t.Error("missing installation guidance") }
+}
+`)
 	case "setup-test":
 		write("README.md", "Install Go first")
 		write("fixture", "ready")

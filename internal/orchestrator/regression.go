@@ -58,7 +58,7 @@ func (r *run) reviewRegression(attempt int, hash string, review *runtime.TestRev
 		}
 		switch {
 		case run.selected && !run.production:
-			if c.Exit != 1 || review.Failure != c.Diagnostic || infrastructureFailure(c.Diagnostic) != "" {
+			if c.Exit != 1 || review.Failure != c.Diagnostic {
 				return fmt.Errorf("unverified base failure")
 			}
 		case !run.selected && run.production:
