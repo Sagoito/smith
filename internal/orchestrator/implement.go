@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,10 @@ import (
 )
 
 func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
+	plan, err := json.Marshal(r.Progress.Assessment.Plan)
+	if err != nil {
+		return err
+	}
 	if err := r.Record("intent", "provision"); err != nil {
 		return err
 	}
@@ -113,7 +118,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				r.Checks = r.Checks[:len(r.Checks)-1]
 			}
 		} else {
-			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, p.Diagnostic))
+			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, string(plan), p.Diagnostic))
 		}
 		if err != nil {
 			return err

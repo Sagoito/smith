@@ -38,6 +38,7 @@ type Repository interface {
 	ReadFile(path string) ([]byte, error)
 	Blob(ctx context.Context, object string) ([]byte, error)
 	BaseConfig(ctx context.Context, base string) ([]byte, error)
+	BaseFile(ctx context.Context, base, path string) bool
 	Origin(ctx context.Context, push bool) (string, error)
 	Tree(ctx context.Context, dir, base, fingerprint string) (string, error)
 	Commit(ctx context.Context, tree, parent, id string) (string, error)
