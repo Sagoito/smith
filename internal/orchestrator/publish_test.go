@@ -40,11 +40,11 @@ func TestPublish(t *testing.T) {
 	command("add", "edited")
 	write("edited", "reviewed")
 	write("new file", "new")
-	_, hash, err := localEngine().Sandbox.Diff(t.Context())
+	paths, hash, err := localEngine().Sandbox.Diff(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := localRun(&session.Report{BaseCommit: base, Review: &session.Review{Fingerprint: hash, Decision: "approve"}})
+	r := localRun(&session.Report{BaseCommit: base, ChangedPaths: paths, Review: &session.Review{Fingerprint: hash, Decision: "approve"}})
 	r.verifyCommands = [][]string{{"make", "verify"}}
 	r.Progress.Iteration = 1
 	r.Progress.Reviewer = &runtime.Result{Decision: "approve"}

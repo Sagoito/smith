@@ -89,7 +89,7 @@ if grep -q 'Select the retention period' "$HOME/input"; then
  grep -q 'Unattended daemon run' "$HOME/input"
  grep -q 'exit without waiting for input' "$HOME/input"
  while [ "$1" != -o ];do shift;done
- echo '{"decision":"clarify","summary":"","verification":"","question":"What retention period?","reason":"Retention is unspecified","proposal":""}' > "$2"
+ echo '{"decision":"clarify","summary":"","verification":"","question":"What retention period?","reason":"Retention is unspecified","proposal":"","plan":null}' > "$2"
  exit
 fi
 grep -q 'comment evidence' "$HOME/input"
@@ -98,14 +98,19 @@ while [ "$1" != -o ];do shift;done
 echo call >> "$HOME/calls"
 echo call >> "$FAKE_LOG.calls"
 case $(wc -l < "$HOME/calls" | tr -d ' ') in
- 1) ;;
- 2) grep -q 'Never block on input' "$HOME/input";echo 'Install Go first' > README.md;;
+ 1)
+  base=$(git rev-parse HEAD)
+  grep -q "$base" "$HOME/input"
+  printf '{"decision":"actionable","summary":"","verification":"","question":"","reason":"ok","proposal":"","plan":{"base_commit":"%s","files":["README.md"],"interfaces":["PRIVATE_PLAN"],"risks":["scope"],"test_plan":["read docs"]}}' "$base" > "$2"
+  exit;;
+ 2) grep -q 'Never block on input' "$HOME/input";grep -q 'PRIVATE_PLAN' "$HOME/input";echo 'Install Go first' > README.md;;
  3)
+  if grep -q 'PRIVATE_PLAN' "$HOME/input"; then exit 1; fi
   for file in agents/common.md agents/reviewer/instructions.md skills/behavioral-verification/SKILL.md skills/code-review/SKILL.md; do
    grep -Fq "base rules: $file" "$HOME/input"
   done
   if grep -Fq 'base rules: agents/engineer/instructions.md' "$HOME/input"; then exit 1; fi
-  echo '{"decision":"approve","reason":"ok","claims":[]}' > "$2";exit;;
+  echo '{"decision":"approve","reason":"ok","claims":[],"tests":null}' > "$2";exit;;
  *) exit 1;;
 esac
 echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/log","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
@@ -209,7 +214,8 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatalf("expected killed worker, got %+v", r)
 	}
 	crashed, err := session.Show(id)
-	if err != nil || crashed.Baseline == nil || crashed.Baseline.Exit != 0 || crashed.Progress.Implementation == nil || len(crashed.Attempts) != 2 {
+	if err != nil || crashed.Baseline == nil || crashed.Baseline.Exit != 0 || crashed.Progress.Implementation == nil || len(crashed.Attempts) != 2 ||
+		crashed.Progress.Assessment == nil || crashed.Progress.Assessment.Plan == nil || crashed.Progress.Assessment.Plan.BaseCommit != crashed.BaseCommit {
 		t.Fatalf("worker stopped before implementation: report %+v, error %v", crashed, err)
 	}
 	pending, err := session.PendingRuns(root)
@@ -263,7 +269,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatal(err)
 	}
 	message := command("--git-dir="+remote, "log", "-1", "--format=%B", r.Delivery.Branch)
-	for _, private := range []string{"Assumptions:", "sentinel", "/private/log", "comment evidence", "Install Go first", "README.md"} {
+	for _, private := range []string{"Assumptions:", "sentinel", "/private/log", "comment evidence", "Install Go first", "README.md", "PRIVATE_PLAN"} {
 		if strings.Contains(string(body)+string(receipt)+message, private) {
 			t.Errorf("public metadata contains %q", private)
 		}
@@ -287,7 +293,9 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	write(filepath.Join(pendingEdit.Candidate, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test]]\n")
 	pendingEdit.LastStage = "implementation"
 	pendingEdit.Baseline = &session.Check{ID: "baseline[1]", Command: "make verify", Fingerprint: pendingEdit.BaseCommit}
-	pendingEdit.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable"}, Iteration: 1, Before: []int{0}}
+	pendingEdit.Progress = session.Progress{Assessment: &runtime.Result{Decision: "actionable", Plan: &runtime.Plan{
+		BaseCommit: pendingEdit.BaseCommit, Files: []string{"README.md"}, Interfaces: []string{"docs"}, Risks: []string{"scope"}, TestPlan: []string{"read docs"},
+	}}, Iteration: 1, Before: []int{0}}
 	if err := pendingEdit.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -301,6 +309,26 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	}
 	if blocked.Outcome != "needs_review" || !strings.Contains(blocked.Reason, "smith.yaml") || len(blocked.Attempts) != 0 || len(blocked.Checks) != 0 || len(blocked.Delivery.Cycles) != 0 {
 		t.Fatalf("recovered policy edit got %s, %q, %d model calls, %d checks and %d cycles", blocked.Outcome, blocked.Reason, len(blocked.Attempts), len(blocked.Checks), len(blocked.Delivery.Cycles))
+	}
+
+	stale, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.LastStage = "assessment"
+	stale.Progress.Assessment = &runtime.Result{Decision: "actionable", Plan: &runtime.Plan{
+		BaseCommit: "old", Files: []string{"README.md"}, Interfaces: []string{"docs"}, Risks: []string{"scope"}, TestPlan: []string{"read docs"},
+	}}
+	if err := stale.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start(stale.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	stale, err = session.Show(stale.ID)
+	if err != nil || stale.Outcome != "failed" || !strings.Contains(stale.Reason, "stale assessment plan") || len(stale.Attempts) != 0 || stale.Candidate != "" || len(stale.Delivery.Cycles) != 0 {
+		t.Fatalf("stale plan got %+v, %v, want a stop before model, edits or writes", stale, err)
 	}
 
 	// A failing setup must stop the worker before any model or publication.
@@ -395,7 +423,7 @@ if [ "$1" = sandbox ];then
 fi
 if [ -f "$FAKE_LOG.baseline" ];then
  while [ "$1" != -o ];do shift;done
- echo '{"decision":"actionable","summary":"","verification":"","question":"","reason":"ok","proposal":""}' > "$2"
+ printf '{"decision":"actionable","summary":"","verification":"","question":"","reason":"ok","proposal":"","plan":{"base_commit":"%s","files":["Makefile"],"interfaces":["verify"],"risks":["scope"],"test_plan":["check output"]}}' "$(git rev-parse HEAD)" > "$2"
  exit
 fi
 sleep 30 &

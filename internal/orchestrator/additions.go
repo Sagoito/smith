@@ -12,85 +12,117 @@ import (
 	"strings"
 )
 
+type testChanges struct {
+	added, edited []string
+}
+
+func (c testChanges) names() []string {
+	return slices.Concat(c.added, c.edited)
+}
+
 // testBlocker describes source changes only. Every path still requires review.
-func (r *run) testBlocker(ctx context.Context, base string, paths []string) (string, []string) {
+func (r *run) testBlocker(ctx context.Context, base string, paths []string) (string, testChanges) {
 	const reason = "test change requires human review: "
-	var additions, selected []string
+	var description []string
+	var selected testChanges
 	for _, file := range paths {
-		names := r.inspectTest(ctx, base, file)
-		if len(names) == 0 {
-			return reason + file, nil
+		changes := r.inspectTest(ctx, base, file)
+		if len(changes.names()) == 0 {
+			return reason + file + " (cannot isolate test declarations)", testChanges{}
 		}
 		if path.Dir(file) != path.Dir(paths[0]) {
-			return reason + "multiple test packages", nil
+			return reason + "multiple test packages", testChanges{}
 		}
-		selected = append(selected, names...)
-		for _, name := range names {
-			additions = append(additions, file+" "+name)
+		selected.added = append(selected.added, changes.added...)
+		selected.edited = append(selected.edited, changes.edited...)
+		for _, name := range changes.added {
+			description = append(description, "added "+file+" "+name)
+		}
+		for _, name := range changes.edited {
+			description = append(description, "edited "+file+" "+name)
 		}
 	}
-	return reason + "added " + bounded(strings.Join(additions, ", ")), selected
+	return reason + bounded(strings.Join(description, ", ")), selected
 }
 
-func (r *run) inspectTest(ctx context.Context, base, path string) []string {
+func (r *run) inspectTest(ctx context.Context, base, path string) testChanges {
 	before, after, err := r.Sandbox.TestSources(ctx, base, path)
 	if err != nil {
-		return nil
+		return testChanges{}
 	}
-	return addedTests(before, after)
+	return changedTests(before, after)
 }
 
-// addedTests removes only newly declared tests and their separating blank
-// lines. Exact comparison preserves existing comments, imports and bodies.
-func addedTests(before, after []byte) []string {
-	existing := map[string]bool{}
+// changedTests removes new declarations and masks only edited test bodies.
+// Exact comparison preserves imports, signatures, helpers and other tests.
+func changedTests(before, after []byte) testChanges {
+	type span struct{ start, end int }
+	existing := map[string]span{}
 	if len(before) > 0 {
-		old, err := parser.ParseFile(token.NewFileSet(), "", before, parser.SkipObjectResolution)
+		fs := token.NewFileSet()
+		old, err := parser.ParseFile(fs, "", before, parser.SkipObjectResolution)
 		if err != nil {
-			return nil
+			return testChanges{}
 		}
 		for _, decl := range old.Decls {
 			if f, ok := decl.(*ast.FuncDecl); ok && f.Recv == nil {
-				existing[f.Name.Name] = true
+				existing[f.Name.Name] = span{}
+				if standaloneTest(f) {
+					existing[f.Name.Name] = span{fs.PositionFor(f.Body.Pos(), false).Offset, fs.PositionFor(f.Body.End(), false).Offset}
+				}
 			}
 		}
 	}
 	fs := token.NewFileSet()
 	file, err := parser.ParseFile(fs, "", after, parser.SkipObjectResolution|parser.ParseComments)
 	if err != nil {
-		return nil
+		return testChanges{}
 	}
 	for _, group := range file.Comments {
 		for _, c := range group.List {
 			if strings.HasPrefix(c.Text, "//go:") || strings.HasPrefix(c.Text, "// +build") {
-				return nil
+				return testChanges{}
 			}
 		}
 	}
 	if !testImports(file, len(before) == 0) {
-		return nil
+		return testChanges{}
 	}
-	var names []string
-	var kept []byte
-	pos := 0
+	var changes testChanges
+	var kept, original []byte
+	pos, oldPos := 0, 0
 	for _, decl := range file.Decls {
 		f, ok := decl.(*ast.FuncDecl)
 		if !ok {
 			if len(before) == 0 && decl.(*ast.GenDecl).Tok != token.IMPORT {
-				return nil
+				return testChanges{}
 			}
 			continue
 		}
-		if existing[f.Name.Name] {
+		name := f.Name.Name
+		if old, ok := existing[name]; ok {
+			if old.start == 0 {
+				continue
+			}
+			if !standaloneTest(f) || old.start < oldPos {
+				return testChanges{}
+			}
+			start, end := fs.PositionFor(f.Body.Pos(), false).Offset, fs.PositionFor(f.Body.End(), false).Offset
+			if !bytes.Equal(before[old.start:old.end], after[start:end]) {
+				changes.edited = append(changes.edited, name)
+				original = append(original, before[oldPos:old.start]...)
+				kept = append(kept, after[pos:start]...)
+				oldPos, pos = old.end, end
+			}
 			continue
 		}
-		if !standaloneTest(f) || slices.Contains(names, f.Name.Name) {
-			return nil
+		if !standaloneTest(f) || slices.Contains(changes.added, name) {
+			return testChanges{}
 		}
-		names = append(names, f.Name.Name)
+		changes.added = append(changes.added, name)
 		start, end := fs.PositionFor(f.Pos(), false).Offset, fs.PositionFor(f.End(), false).Offset
 		if start == 0 || after[start-1] != '\n' || end >= len(after) || after[end] != '\n' {
-			return nil
+			return testChanges{}
 		}
 		kept = append(kept, after[pos:start]...)
 		pos = end + 1
@@ -100,10 +132,10 @@ func addedTests(before, after []byte) []string {
 			kept = kept[:len(kept)-1]
 		}
 	}
-	if len(before) > 0 && !bytes.Equal(before, append(kept, after[pos:]...)) {
-		return nil
+	if len(before) > 0 && !bytes.Equal(append(original, before[oldPos:]...), append(kept, after[pos:]...)) {
+		return testChanges{}
 	}
-	return names
+	return changes
 }
 
 func testImports(file *ast.File, newFile bool) bool {
@@ -115,7 +147,7 @@ func testImports(file *ast.File, newFile bool) bool {
 		switch imp.Path.Value {
 		case `"testing"`:
 			testing = true
-		case `"bytes"`, `"fmt"`, `"os"`, `"path/filepath"`, `"strings"`:
+		case `"bytes"`, `"fmt"`, `"os"`, `"os/exec"`, `"path/filepath"`, `"strings"`:
 		default:
 			if newFile {
 				return false

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {"type": "string", "enum": ["actionable", "clarify", "declined"]},
+    "reason": {"type": "string"},
+    "question": {"type": "string"},
+    "proposal": {"type": "string"},
+    "summary": {"type": "string"},
+    "verification": {"type": "string"},
+    "plan": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "base_commit": {"type": "string"},
+        "files": {"type": "array", "items": {"type": "string"}},
+        "interfaces": {"type": "array", "items": {"type": "string"}},
+        "risks": {"type": "array", "items": {"type": "string"}},
+        "test_plan": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["base_commit", "files", "interfaces", "risks", "test_plan"]
+    }
+  },
+  "required": ["decision", "reason", "question", "proposal", "summary", "verification", "plan"]
+}

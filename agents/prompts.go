@@ -25,16 +25,16 @@ var correction string
 //go:embed reviewer/instructions.md
 var reviewer string
 
-func Assess(story string, probes ...string) string {
-	parts := []string{common, assessor}
+func Assess(story, base string, probes ...string) string {
+	parts := []string{common, assessor, "## Pinned base", base}
 	if len(probes) > 0 {
 		parts = append(parts, "## Available behavior checks", strings.Join(probes, "\n"))
 	}
 	return strings.Join(append(parts, "## Story", story), "\n")
 }
 
-func Implement(story, diagnostic string) string {
-	parts := []string{common, engineer, skills.BehavioralVerification(), "## Story", story}
+func Implement(story, plan, diagnostic string) string {
+	parts := []string{common, engineer, skills.BehavioralVerification(), "## Advisory plan", plan, "## Story", story}
 	if diagnostic != "" {
 		parts = append(parts, correction, diagnostic)
 	}
@@ -48,7 +48,7 @@ func Review(input string) string {
 // Version identifies the assembled instructions independent of private run data.
 func Version() string {
 	h := sha256.New()
-	for _, prompt := range []string{Assess(""), Assess("", "example.py"), Implement("", ""), Implement("", "diagnostic"), Review("")} {
+	for _, prompt := range []string{Assess("", ""), Assess("", "", "example.py"), Implement("", "", ""), Implement("", "", "diagnostic"), Review("")} {
 		_, _ = fmt.Fprintf(h, "%d:%s", len(prompt), prompt)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))

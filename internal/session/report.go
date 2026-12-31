@@ -65,7 +65,8 @@ type Report struct {
 	Attempts                                               []Attempt
 	Checks                                                 []Check
 	Evidence                                               []Evidence
-	Coverage                                               []Coverage `json:",omitempty"`
+	Coverage                                               []Coverage  `json:",omitempty"`
+	Regression                                             *Regression `json:",omitempty"`
 	dir                                                    string
 }
 type Attempt struct {
@@ -82,6 +83,13 @@ type Check struct {
 	ID, Command, Diagnostic, Fingerprint string
 	Attempt, Exit                        int
 	Observation                          *runtime.Observation `json:",omitempty"`
+}
+
+// Regression records the comparison separately from the reviewer's judgment.
+type Regression struct {
+	Base, Fingerprint, Package, Status, Explanation, Verdict string
+	Added, Edited, CheckIDs, Alternatives                    []string
+	OriginalFailure                                          string `json:",omitempty"`
 }
 
 // Coverage retains one result per original criterion, including gaps.

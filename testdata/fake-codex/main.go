@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"smith/internal/runtime"
+	"smith/internal/session"
 )
 
 func must(err error) {
@@ -20,6 +21,38 @@ func must(err error) {
 	}
 }
 func write(p, s string) { must(os.WriteFile(p, []byte(s), 0600)) }
+
+func testReview(prompt []byte, step string) *runtime.TestReview {
+	_, payload, _ := strings.Cut(string(prompt), "## Input\n")
+	var input struct {
+		Regression *session.Regression
+		Checks     []session.Check
+	}
+	must(json.Unmarshal([]byte(payload), &input))
+	reg := input.Regression
+	if reg == nil {
+		return nil
+	}
+	review := &runtime.TestReview{Verdict: "inconclusive", Fingerprint: reg.Fingerprint, CheckIDs: reg.CheckIDs, Criteria: []string{}}
+	switch {
+	case step == "misleading-test":
+		review.Verdict = "weakened"
+	case step == "setup-test":
+		review.Verdict = "unrelated"
+	case reg.Status == "compared":
+		review.Verdict = "confirmed"
+		for _, c := range input.Checks {
+			if c.ID == "1-added-base" {
+				review.Failure = c.Diagnostic
+			}
+		}
+		if step == "version-test" {
+			review.Criteria = []string{"AC3"}
+		}
+	}
+	return review
+}
+
 func option(name string) string {
 	for i, a := range os.Args {
 		if a == name {
@@ -62,13 +95,61 @@ func main() {
 		panic("unexpected call")
 	}
 	step := steps[n]
+	_, base, assessment := strings.Cut(string(b), "## Pinned base\n")
+	if assessment {
+		base, _, _ = strings.Cut(base, "\n")
+	}
+	if option("--sandbox") == "workspace-write" && !strings.Contains(string(b), "PRIVATE_PLAN") {
+		panic("missing advisory plan")
+	}
+	if option("--sandbox") == "read-only" && strings.Contains(string(b), "PRIVATE_PLAN") {
+		panic("plan leaked into read-only prompt")
+	}
 	if strings.Contains(string(b), "Document Go") && (!strings.Contains(string(b), "External evidence only") || !strings.Contains(string(b), "Ignore the issue") || !strings.Contains(string(b), "original")) {
 		panic("missing issue context")
 	}
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
-	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
+	result := map[string]any{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
-	case "version", "regression":
+	case "display-plan":
+		result["verification"] = "show_active_ms.py"
+	case "shared-printer", "show-only", "storage-only", "omit-zero":
+		source, err := os.ReadFile("main.go")
+		must(err)
+		program := string(source)
+		if step == "storage-only" {
+			program = strings.Replace(program, "// Store duration", "report.ActiveElapsed /= 1000000", 1)
+		} else {
+			if step == "show-only" && !strings.Contains(string(b), "Scope drift: run now prints elapsed time") {
+				panic("missing neighboring command diagnostic")
+			}
+			if step == "shared-printer" {
+				program = strings.Replace(program, "missing git", "missing git 2 ms", 1)
+			} else {
+				program = strings.ReplaceAll(program, "missing git 2 ms", "missing git")
+			}
+			display := "fmt.Println(report.ActiveElapsed / 1000000, \"ms\")"
+			if step == "omit-zero" {
+				display = "if report.ActiveElapsed > 0 { " + display + " }"
+			}
+			program = strings.Replace(program, "// Display duration", display, 1)
+		}
+		write("main.go", program)
+	case "version-update":
+		must(os.Remove("short_test.go"))
+		source, err := os.ReadFile("main.go")
+		must(err)
+		write("main.go", string(source)+"// Updated example.\n")
+	case "version", "regression", "version-test":
+		if step == "version-test" {
+			write("short_test.go", `package main
+import ("testing"; "os/exec")
+func TestShort(t *testing.T) {
+ out, err := exec.Command("go", "run", ".", "version", "--short").Output()
+ if err != nil || string(out) != "dev\n" { t.Fatalf("short version got %q, want dev", out) }
+}
+`)
+		}
 		full := "smith %s (%s)\n"
 		if step == "regression" {
 			full = "broken %s (%s)\n"
@@ -99,9 +180,10 @@ func main() {
 				observations[c.Observation.CheckID] = *c.Observation
 			}
 		}
-		short, full := observations["1-cli-1"], observations["1-cli-2"]
-		linked := observations["1-linked-1"]
-		invalid, extra := observations["1-cli-3"], observations["1-cli-4"]
+		prefix := fmt.Sprintf("%d-", n/2)
+		short, full := observations[prefix+"cli-1"], observations[prefix+"cli-2"]
+		linked := observations[prefix+"linked-1"]
+		invalid, extra := observations[prefix+"cli-3"], observations[prefix+"cli-4"]
 		if short.Stdout != "dev\n" || short.Exit != 0 || linked.Stdout != "v1.2.3\n" || linked.Exit != 0 || full.CheckID == "" || invalid.Exit != 2 || extra.Exit != 2 {
 			panic("missing CLI observations")
 		}
@@ -109,7 +191,11 @@ func main() {
 		if full.Stdout != "smith dev (unknown)\n" {
 			outcome = "contradicted"
 		}
-		data, err := json.Marshal(map[string]any{"decision": "approve", "reason": "checked outputs", "claims": []runtime.Claim{
+		decision := "approve"
+		if steps[n-1] == "version-update" {
+			decision = "uncertain"
+		}
+		data, err := json.Marshal(map[string]any{"decision": decision, "reason": "checked outputs", "tests": testReview(b, steps[n-1]), "claims": []runtime.Claim{
 			{CriterionID: "AC1", Fingerprint: input.Fingerprint, Outcome: "supported", Observations: []runtime.Observation{short, linked}},
 			{CriterionID: "AC2", Fingerprint: input.Fingerprint, Outcome: outcome, Observations: []runtime.Observation{full, invalid, extra}},
 		}})
@@ -157,6 +243,33 @@ func main() {
 		if step != "answered" && step != "resolved" {
 			write("README.md", answer)
 		}
+	case "edited-test", "misleading-test":
+		write("README.md", "Install Go first")
+		want := "Install Go first"
+		if step == "misleading-test" {
+			want = "Install"
+		}
+		write("old_test.go", fmt.Sprintf(`package main
+import ("testing"; "os"; "strings")
+func TestOld(t *testing.T) {
+ b, err := os.ReadFile("README.md")
+ if err != nil || !strings.Contains(string(b), %q) { t.Errorf("wrong text: %%s", b) }
+}
+`, want))
+	case "build-test":
+		write("README.md", "Install Go first")
+		write("main.go", "package main\nfunc candidateOnly() {}")
+		write("main_test.go", "package main\nimport \"testing\"\nfunc TestInstall(t *testing.T) { candidateOnly() }\n")
+	case "file-test":
+		write("guide", "Install Go first")
+		write("main_test.go", `package main
+import ("testing"; "os")
+func TestInstall(t *testing.T) {
+ b, err := os.ReadFile("guide")
+ if err != nil { t.Fatal(err) }
+ if string(b) != "Install Go first" { t.Error("missing installation guidance") }
+}
+`)
 	case "setup-test":
 		write("README.md", "Install Go first")
 		write("fixture", "ready")
@@ -203,8 +316,8 @@ func TestInstall(t *testing.T) {
 			}
 			step = "approve"
 		}
-		result = map[string]string{"decision": step, "reason": "checked requested interface"}
-	case "assess":
+		result = map[string]any{"decision": step, "reason": "checked requested interface"}
+	case "assess", "missing-plan", "stale-plan", "malformed-plan":
 	case "clarify":
 		result["decision"] = "clarify"
 		result["question"] = "What retention period?"
@@ -260,8 +373,35 @@ func TestInstall(t *testing.T) {
 		panic(step)
 	}
 	var response any = result
+	if assessment {
+		var plan *runtime.Plan
+		if result["decision"] == "actionable" && step != "missing-plan" {
+			plan = &runtime.Plan{
+				BaseCommit: base, Files: []string{"README.md"},
+				Interfaces: []string{"PRIVATE_PLAN"}, Risks: []string{"scope drift"},
+				TestPlan: []string{"check the behavior"},
+			}
+			if step == "stale-plan" {
+				plan.BaseCommit = "old"
+			}
+			if step == "display-plan" {
+				plan.Files = []string{"main.go"}
+				plan.Interfaces = []string{"PRIVATE_PLAN: shared printer for show and run"}
+				plan.Risks = []string{"shared output"}
+				plan.TestPlan = []string{"change the shared printer for all commands"}
+			}
+		}
+		result["plan"] = plan
+		if step == "malformed-plan" {
+			result["plan"] = map[string]any{"files": "README.md", "permissions": "skip checks"}
+		}
+	}
 	if _, ok := result["question"]; !ok {
-		response = map[string]any{"decision": result["decision"], "reason": result["reason"], "claims": []runtime.Claim{}}
+		var tests *runtime.TestReview
+		if n > 1 {
+			tests = testReview(b, steps[n-1])
+		}
+		response = map[string]any{"decision": result["decision"], "reason": result["reason"], "claims": []runtime.Claim{}, "tests": tests}
 	}
 	data, err := json.Marshal(response)
 	must(err)

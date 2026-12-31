@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,10 @@ import (
 )
 
 func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
+	plan, err := json.Marshal(r.Progress.Assessment.Plan)
+	if err != nil {
+		return err
+	}
 	if err := r.Record("intent", "provision"); err != nil {
 		return err
 	}
@@ -69,10 +74,10 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
 			}
-			if err := r.requireCoverage(p.Iteration, hash); err != nil {
+			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
+			if err := r.verifyPublication(ctx, c.Commit); err != nil {
 				return err
 			}
-			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
 			if _, err := r.draft(ctx, c.Commit); err != nil {
 				return err
 			}
@@ -102,6 +107,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		if !resumeReview {
 			r.Evidence = nil
 			r.Coverage = nil
+			r.Regression = nil
 			p.Reviewer = nil
 		}
 		var res runtime.Result
@@ -112,7 +118,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				r.Checks = r.Checks[:len(r.Checks)-1]
 			}
 		} else {
-			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, p.Diagnostic))
+			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, string(plan), p.Diagnostic))
 		}
 		if err != nil {
 			return err
@@ -142,8 +148,16 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				return logErr
 			}
 		}
-		if err == nil && r.Outcome == "completed" && r.Delivery != nil {
-			p.Diagnostic, err = r.deliver(ctx, n < 4)
+		if err == nil && r.Delivery != nil && r.Review != nil && (r.Outcome == "completed" || r.Outcome == "needs_review") {
+			complete, decisionErr := r.publication(n, r.Review.Fingerprint)
+			if decisionErr != nil {
+				if r.Outcome != "needs_review" {
+					r.review(decisionErr.Error())
+				}
+				r.NextAction = "Inspect the retained candidate and private evidence before a new delivery."
+				return nil
+			}
+			p.Diagnostic, err = r.deliver(ctx, n < 4 && complete)
 			if err != nil || p.Diagnostic == "" {
 				return err
 			}

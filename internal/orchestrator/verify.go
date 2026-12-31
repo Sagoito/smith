@@ -133,6 +133,7 @@ func (r *run) review(reason string) {
 func (r *run) verify(ctx context.Context, s Story, checks []assertion, n int) error {
 	r.LastStage = "verification"
 	r.Evidence = nil
+	r.Regression = nil
 	paths, hash, err := r.Sandbox.Diff(ctx)
 	if err != nil {
 		return err
@@ -310,9 +311,14 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	observe := false
 	for _, e := range r.Evidence {
 		if e.Outcome == "needs_review" {
-			if e.Observed == "no trusted assertion" && r.probeName == "" && (slices.Contains(paths, "main.go") || slices.Contains(paths, "cli.go")) {
-				observe = true
-				continue
+			if e.Observed == "no trusted assertion" {
+				if r.probeName == "" && (slices.Contains(paths, "main.go") || slices.Contains(paths, "cli.go")) {
+					observe = true
+					continue
+				}
+				if r.Delivery != nil {
+					continue
+				}
 			}
 			r.review(e.CriterionID + ": " + e.Observed)
 			continue
@@ -329,25 +335,46 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 		}
 		relevant = true
 	}
-	if r.Outcome == "needs_review" {
-		return nil
-	}
 	if len(changedTests) > 0 {
-		reason, names := r.testBlocker(ctx, r.BaseCommit, changedTests)
-		if len(names) > 0 {
-			detail, err := r.replayTests(ctx, n, hash, path.Dir(changedTests[0]), names)
+		reason, changes := r.testBlocker(ctx, r.BaseCommit, changedTests)
+		reg := &session.Regression{
+			Base: r.BaseCommit, Fingerprint: hash, Package: path.Dir(changedTests[0]),
+			Added: changes.added, Edited: changes.edited, Status: "unavailable", Explanation: reason,
+		}
+		r.Regression = reg
+		for _, c := range r.Checks {
+			if c.Attempt == n && c.Fingerprint == hash && c.Observation != nil {
+				reg.Alternatives = append(reg.Alternatives, c.ID)
+			}
+		}
+		for _, e := range r.Evidence {
+			if e.Outcome == "verified" {
+				reg.Alternatives = append(reg.Alternatives, e.CheckID)
+			}
+		}
+		if len(changes.names()) > 0 {
+			detail, err := r.replayTests(ctx, n, hash, reg.Package, changes)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			if err != nil {
-				detail = "execution inconclusive: " + bounded(err.Error())
+				return err
 			}
+			reg.Explanation = detail
 			reason += ". " + detail
 		}
-		r.review(reason)
+		if r.Delivery == nil || reg.Status != "compared" {
+			if r.Outcome == "needs_review" {
+				reason = r.Reason + ". " + reason
+			}
+			r.review(reason)
+		}
 		return nil
 	}
-	if !relevant {
+	if r.Outcome == "needs_review" {
+		return nil
+	}
+	if !relevant && r.Delivery == nil {
 		r.review("no relevant change")
 		return nil
 	}

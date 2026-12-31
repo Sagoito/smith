@@ -15,6 +15,9 @@ func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
 	if r.blockPolicy("") {
 		return "", nil
 	}
+	if r.Delivery == nil {
+		return "", fmt.Errorf("delivery is not authorized")
+	}
 	d := r.Delivery
 	r.LastStage = "delivery"
 	r.Outcome, r.Reason = "running", "waiting for delivery"
@@ -44,6 +47,9 @@ func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, ca
 	d := r.Delivery
 	sha := next.Commit
 	if next.Result == "reserved" {
+		if err := r.verifyPublication(ctx, sha); err != nil {
+			return "", err
+		}
 		if next.Attempt == 1 {
 			if err := r.target(ctx); err != nil {
 				return "", err
@@ -66,6 +72,18 @@ func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, ca
 		if _, err := r.draft(ctx, sha); err != nil {
 			return "", err
 		}
+		// During repair the description belongs to its editors. Record
+		// gaps before waiting for CI, while the write is still reserved.
+		if previous != "" {
+			if gap := r.gapNotice(sha); gap != "" {
+				if err := r.verifyPublication(ctx, sha); err != nil {
+					return "", err
+				}
+				if err := r.postEvidence(ctx, gap); err != nil {
+					return "", err
+				}
+			}
+		}
 		c := &d.Cycles[len(d.Cycles)-1]
 		c.Result = "pending"
 		if err := r.Save(); err != nil {
@@ -78,6 +96,9 @@ func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, ca
 	}
 	if c.Result == "success" {
 		return "", r.ready(ctx, *c)
+	}
+	if gap := r.gapNotice(sha); gap != "" {
+		return "", fmt.Errorf("required Verify workflow failed. %s", gap)
 	}
 	if len(d.Cycles) >= 2 {
 		return "", fmt.Errorf("required Verify workflow failed after two CI cycles")

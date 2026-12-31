@@ -52,7 +52,7 @@ func TestCoverage(t *testing.T) {
 		t.Fatalf("matching claim got %+v, %v, want supported for %q at %q", rows, err, text, hash)
 	}
 	r.Coverage = rows
-	if err := r.requireCoverage(1, hash); err != nil {
+	if ready, err := r.publication(1, hash); err != nil || !ready {
 		t.Fatalf("matching coverage rejected: %v", err)
 	}
 	if receipt := r.receipt(); strings.Contains(receipt, "PRIVATE") || strings.Contains(receipt, text) || !strings.Contains(receipt, obs.CheckID) {
@@ -93,7 +93,7 @@ func TestCoverage(t *testing.T) {
 		}
 	}
 	r.Checks[1].Fingerprint = "old"
-	if err := r.requireCoverage(1, hash); err == nil {
+	if _, err := r.publication(1, hash); err == nil {
 		t.Error("accepted a stale check on recovery")
 	}
 	r.Checks[1].Fingerprint = hash
@@ -113,12 +113,12 @@ func TestCoverage(t *testing.T) {
 		}
 	}
 	r.Checks[1].Command = "smith --help"
-	if err := r.requireCoverage(1, hash); err == nil {
+	if _, err := r.publication(1, hash); err == nil {
 		t.Error("accepted a different command under the same ID")
 	}
 	r.Checks[1].Command = "smith version --short"
 	r.Checks[1].Attempt = 2
-	if err := r.requireCoverage(1, hash); err == nil {
+	if _, err := r.publication(1, hash); err == nil {
 		t.Error("accepted a check from another attempt on recovery")
 	}
 }

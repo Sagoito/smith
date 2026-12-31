@@ -52,6 +52,17 @@ func readEvents(data []byte) (testEvents, error) {
 		if result == "run" || result == "start" {
 			return nil, fmt.Errorf("incomplete test %v", key)
 		}
+		if key.name != "" && result == "fail" {
+			for parent := key.name; strings.Contains(parent, "/"); {
+				parent = parent[:strings.LastIndexByte(parent, '/')]
+				if outcome := events[testKey{key.pkg, parent}]; outcome != "" && outcome != "fail" {
+					return nil, fmt.Errorf("inconsistent failure for %v", key)
+				}
+			}
+			if events[testKey{key.pkg, ""}] != "fail" {
+				return nil, fmt.Errorf("inconsistent failure for %v", key)
+			}
+		}
 	}
 	return events, nil
 }
@@ -85,9 +96,9 @@ func (events testEvents) original(exit int) error {
 	return nil
 }
 
-// added checks each selected test and each child. A failed test says
+// selected checks each selected test and each child. A failed test says
 // nothing about the cause, which still needs independent evidence.
-func (events testEvents) added(names []string, base bool, exit int) error {
+func (events testEvents) selected(names []string, base bool, exit int) error {
 	want, code := "pass", 0
 	if base {
 		want, code = "fail", 1
@@ -120,6 +131,60 @@ func (events testEvents) added(names []string, base bool, exit int) error {
 		parent, _, _ := strings.Cut(key.name, "/")
 		if !slices.Contains(names, parent) || events[testKey{pkg, parent}] != want {
 			return fmt.Errorf("unmatched test %s", key.name)
+		}
+	}
+	return nil
+}
+
+// originalChanges permits only an old expectation failing on new
+// production. The same named failure must reverse on the selected base run.
+func originalChanges(before, after testEvents, edited []string, exit int) (testEvents, error) {
+	if exit == 0 {
+		return nil, compareEvents(before, after, false)
+	}
+	if exit != 1 || len(edited) == 0 || len(before) != len(after) {
+		return nil, fmt.Errorf("original suite failed on production edits")
+	}
+	failures := testEvents{}
+	for key, result := range before {
+		if result == after[key] {
+			continue
+		}
+		parent, _, _ := strings.Cut(key.name, "/")
+		if result != "pass" || after[key] != "fail" || key.name != "" && !slices.Contains(edited, parent) {
+			return nil, fmt.Errorf("changed original outcome for %v", key)
+		}
+		failures[key] = "fail"
+	}
+	for key := range failures {
+		if key.name != "" {
+			return failures, nil
+		}
+	}
+	return nil, fmt.Errorf("original package failed without a named failure")
+}
+
+func matchFailures(original, reversed, selected testEvents, edited []string) error {
+	var pkg string
+	for key := range selected {
+		pkg = key.pkg
+		break
+	}
+	for key := range original {
+		parent, _, _ := strings.Cut(key.name, "/")
+		if key.pkg == pkg && slices.Contains(edited, parent) && selected[key] == "" {
+			return fmt.Errorf("edited test removed original coverage for %v", key)
+		}
+	}
+	for key := range reversed {
+		if selected[key] != "fail" {
+			return fmt.Errorf("original failure did not reverse for %v", key)
+		}
+	}
+	for key, outcome := range selected {
+		parent, _, _ := strings.Cut(key.name, "/")
+		if outcome == "fail" && slices.Contains(edited, parent) && reversed[testKey{pkg, parent}] == "fail" && reversed[key] != "fail" {
+			return fmt.Errorf("different failure for edited test %v", key)
 		}
 	}
 	return nil

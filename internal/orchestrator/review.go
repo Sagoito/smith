@@ -17,6 +17,7 @@ type reviewInput struct {
 	Paths       []string
 	Checks      []session.Check
 	Evidence    []session.Evidence
+	Regression  *session.Regression
 	Blocker     string
 }
 
@@ -25,7 +26,7 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if (r.Unattended || slices.Contains(r.ChangedPaths, sandbox.ConfigFile)) && r.blockPolicy(hash) {
 		return nil
 	}
-	input := reviewInput{Story: r.resolvedStory(), Fingerprint: hash, Paths: r.ChangedPaths, Evidence: r.Evidence}
+	input := reviewInput{Story: r.resolvedStory(), Fingerprint: hash, Paths: r.ChangedPaths, Evidence: r.Evidence, Regression: r.Regression}
 	for _, check := range r.Checks {
 		if check.Attempt == attempt {
 			input.Checks = append(input.Checks, check)
@@ -85,16 +86,15 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if r.blockPolicy(hash) {
 		return nil
 	}
-	story, err := parse(r.Story)
-	if err != nil {
-		return err
-	}
-	rows, err := r.coverage(story.Criteria, attempt, hash, res.Claims)
-	if rows != nil {
-		r.Coverage = rows
-	}
-	if err != nil {
+	if err := r.reviewedCoverage(attempt, hash); err != nil {
 		r.review("invalid independent review evidence: " + err.Error())
+		return nil
+	}
+	if r.Regression != nil && (r.Delivery == nil || r.Regression.Verdict != "confirmed") {
+		if input.Blocker == "" {
+			input.Blocker = "test change requires human review"
+		}
+		r.review(input.Blocker + ". Regression evidence: " + r.Regression.Verdict)
 		return nil
 	}
 	switch {
@@ -103,7 +103,7 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	case res.Decision != "approve":
 		r.review("independent review: " + res.Decision)
 	default:
-		for _, row := range rows {
+		for _, row := range r.Coverage {
 			if row.Outcome != "supported" {
 				r.review(row.CriterionID + ": " + row.Outcome + " evidence")
 				return nil
@@ -113,6 +113,22 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 		r.Reason = "all criteria verified and independently reviewed"
 	}
 	return nil
+}
+
+func (r *run) reviewedCoverage(attempt int, hash string) error {
+	story, err := parse(r.Story)
+	if err != nil {
+		return err
+	}
+	res := r.Progress.Reviewer
+	rows, err := r.coverage(story.Criteria, attempt, hash, res.Claims)
+	if rows != nil {
+		r.Coverage = rows
+	}
+	if err != nil {
+		return err
+	}
+	return r.reviewRegression(attempt, hash, res.Tests)
 }
 
 func (r *run) blockPolicy(hash string) bool {

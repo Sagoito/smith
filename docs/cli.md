@@ -84,7 +84,7 @@ help and Doctor commands. The reviewer links each criterion to the exact
 output and exit status. The private report's Coverage records supported,
 contradicted and missing results with candidate fingerprints and check IDs.
 An aggregate pass alone supplies no behavioral proof. Gaps, contradictions
-and changes to tests, verification or policy still require human review.
+and changes to verification or policy still require human review.
 Inspect the retained checkout in every case.
 
 Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
@@ -152,14 +152,15 @@ Inspect the private report's Checks. Attempt zero describes the base.
 Subsequent checks identify the candidate by fingerprint. A passing check can supply
 [structured observations](../specs/009-criterion-evidence/contracts/observations.md)
 for exact, unique story criteria. Plain text provides diagnostics only.
-Uncovered criteria and changes to tests still require human review.
-When Smith recognizes [new Go tests](../specs/010-test-additions/spec.md),
-the review reason names them. When all criteria have evidence and the
-additions are in one package, Smith also [replays tests](../specs/011-test-execution/spec.md)
-in disposable source directories. The private checks compare the original
-suite before and after production edits, then run the added tests against
-both versions. Inspect the base failure to distinguish a regression from
-a setup error. Inconclusive results stay in human review.
+Uncovered criteria still require human review. See the [delivery guide](delivery.md)
+for the rules on publishing test edits and blocked drafts.
+Smith [replays isolated Go test additions and edits](../specs/018-regression-replay/spec.md)
+in one package after required candidate checks. The private checks compare
+the original suite before and after production edits, then run the selected
+tests against both versions. An updated expectation can reverse the same
+named failure. The reviewer must confirm the cause and preserved coverage.
+Inspect Regression for the base, candidate, verdict, unavailable comparisons
+and alternative check IDs. A setup error cannot establish regression proof.
 
 ## Answer a question
 
