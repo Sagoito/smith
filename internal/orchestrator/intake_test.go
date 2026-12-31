@@ -2,18 +2,38 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"smith/internal/session"
 )
 
+func TestIssueInputRejectsInvalidURLs(t *testing.T) {
+	for _, input := range []string{
+		"http://github.com/Sagoito/smith/issues/2",
+		"https://github.com/Sagoito/other/issues/2",
+		"https://github.com/Sagoito/smith/pull/2",
+		"https://github.com/Sagoito/smith/issues/2?x",
+		"https://github.com/Sagoito/smith/issues/0",
+		"https://github.com/Sagoito/smith/issues/2#comment",
+		"https://github.com.evil.example/Sagoito/smith/issues/2",
+		"https:/github.com/Sagoito/smith/issues/2",
+		"github.com/Sagoito/smith/issues/2",
+	} {
+		r, err := (Engine{}).Start(t.Context(), input, true)
+		if r != nil || !errors.Is(err, session.ErrInput) || !strings.Contains(err.Error(), "https://github.com/Sagoito/smith/issues/") {
+			t.Errorf("Start(%q) = %v, %v, want invalid input and URL guidance", input, r, err)
+		}
+	}
+}
+
 type issueHost struct{ Host }
 
 func (issueHost) GitHub(_ context.Context, _ string, args ...string) ([]byte, error) {
 	switch args[5] {
 	case repositoryAPI + "/issues/2":
-		return []byte(`{"title":"Install","body":"Explain setup\n## Acceptance criteria\n- README.md contains \"Go\"" }`), nil
+		return []byte(`{"number":2,"html_url":"https://github.com/Sagoito/smith/issues/2","title":"Install","body":"Explain setup\n## Acceptance criteria\n- README.md contains \"Go\"" }`), nil
 	case repositoryAPI + "/issues/2/comments?per_page=100&page=1":
 		return []byte(`[{"body":"Read src/demo.go"}]`), nil
 	case repositoryAPI + "/contents/src/demo.go?ref=base", repositoryAPI + "/contents/README.md?ref=base":
@@ -39,6 +59,11 @@ func TestIssueBrief(t *testing.T) {
 }
 
 func TestIssueChecklist(t *testing.T) {
+	for _, line := range []string{"- [ ]", "- [x]", "- [X]", "*"} {
+		if got, err := parse(storyText("Document setup\n## Acceptance criteria\n" + line)); err == nil {
+			t.Errorf("empty checklist item %q parsed as %+v, want invalid criteria", line, got)
+		}
+	}
 	s, err := parse(storyText("Document setup\n### **Acceptance criteria:**\n- [ ] README.md contains \"Go\"\n* Second requirement"))
 	if err != nil || len(s.Criteria) != 2 || bind(s.Criteria[0]).kind != "file" {
 		t.Fatal(s, err)

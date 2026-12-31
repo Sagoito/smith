@@ -86,6 +86,23 @@ func TestResume(t *testing.T) {
 		return f
 	}
 	const literal = `README.md contains "milliseconds".`
+	t.Run("issue", func(t *testing.T) {
+		f := setup(t, "units answered docs approve", literal)
+		put(t, filepath.Join(filepath.Dir(f.repo), "mode"), "issue-local")
+		if err := os.WriteFile(filepath.Join(base, "gh"), read(t, "testdata/delivery/gh"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		const issue = "https://github.com/Sagoito/smith/issues/2"
+		f.invoke(t, 3, "ignored\n", "run", "--headless", issue)
+		if r := f.load(t); r.IssueURL != issue || r.Delivery != nil || r.Outcome != "needs_clarification" {
+			t.Fatalf("run --headless %s got URL %q, delivery %v, outcome %q, want same URL, nil delivery and needs_clarification", issue, r.IssueURL, r.Delivery, r.Outcome)
+		}
+		put(t, filepath.Join(filepath.Dir(f.repo), "edited"), "changed")
+		f.invoke(t, 0, "milliseconds\n", "resume", f.id, "--interactive")
+		if r := f.load(t); r.Outcome != "completed" || len(r.Clarifications) != 1 || r.Clarifications[0].Answer != "milliseconds" || r.Delivery != nil {
+			t.Fatalf("resume --interactive got %q, answers %v, delivery %v, want completed, milliseconds and nil delivery", r.Outcome, r.Clarifications, r.Delivery)
+		}
+	})
 	t.Run("headless", func(t *testing.T) {
 		f := setup(t, "units answered wrong resumed-retry units-review", literal)
 		f.invoke(t, 3, "ignored\n", "run", f.story, "--headless")

@@ -49,6 +49,13 @@ exec "` + realGit + `" "$@"`
 	}{
 		{"pause", "units answered docs approve", "completed", 1},
 		{"local", "assess docs approve", "completed", 0},
+		{"issue-local", "assess docs approve", "completed", 0},
+		{"issue-pause", "units answered docs approve", "completed", 1},
+		{"issue-pr", "", "failed", 0},
+		{"issue-mismatch", "", "failed", 0},
+		{"issue-read", "", "failed", 0},
+		{"issue-comments", "", "failed", 0},
+		{"issue-invalid", "", "failed", 0},
 		{"budget", "assess wrong wrong wrong docs approve", "failed", 1},
 		{"ignored", "assess ignored approve", "needs_review", 0},
 		{"rewrite", "assess docs approve", "completed", 1},
@@ -124,7 +131,14 @@ exec "` + realGit + `" "$@"`
 			}
 			write("smith.yaml", string(config))
 			write("README.md", "original")
-			write("story", "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
+			input := "story"
+			if tc.mode == "local" {
+				if err := os.MkdirAll("github.com/team", 0700); err != nil {
+					t.Fatal(err)
+				}
+				input = "github.com/team/story.md"
+			}
+			write(input, "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"")
 			if strings.HasPrefix(tc.mode, "configured") {
 				write("smith.yaml", "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test], [make, verify]]\n")
 				write("Makefile", "test:\n\t@grep -q 'Install Go first' README.md || { echo 'README.md:1: Installation guidance not found'; exit 1; }\nverify:\n\t@true\n")
@@ -170,26 +184,73 @@ exec "` + realGit + `" "$@"`
 			} else {
 				command("config", "url."+remote+".insteadOf", originURL)
 			}
-			r, err := localEngine().Start(ctx, "story", tc.mode != "local")
+			isIssue := strings.HasPrefix(tc.mode, "issue-")
+			if isIssue {
+				input = "https://github.com/Sagoito/smith/issues/2"
+			}
+			deliver := tc.mode != "local" && tc.mode != "issue-local"
+			r, err := localEngine().Start(ctx, input, deliver)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.mode == "local" {
-				if r.Delivery != nil || r.Outcome != "completed" {
-					t.Fatal("unexpected local result")
-				}
-				if _, err := os.Stat(filepath.Join(home, "requests")); !os.IsNotExist(err) {
-					t.Fatal("local run contacted gh")
-				}
-				return
-			}
-			if tc.mode == "pause" {
+			if tc.mode == "pause" || tc.mode == "issue-pause" {
 				if r.Outcome != "needs_clarification" || r.Baseline != nil || r.Delivery == nil || len(r.Delivery.Cycles) != 0 {
 					t.Fatal("lost paused delivery")
+				}
+				if isIssue {
+					write(filepath.Join(home, "edited"), "changed")
 				}
 				r, err = localEngine().Resume(ctx, r.ID, 1, "milliseconds")
 				if err != nil {
 					t.Fatal(err)
+				}
+			}
+			if tc.mode == "local" || isIssue {
+				saved, err := session.Show(r.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.outcome == "completed" {
+					const want = `README.md contains "Install Go first"`
+					if saved.Outcome != "completed" || len(saved.Evidence) != 1 || saved.Evidence[0].Criterion != want {
+						t.Fatalf("run %q got %s, evidence %+v, want completed with one criterion %q", input, saved.Outcome, saved.Evidence, want)
+					}
+					if saved.Unattended || (saved.Delivery != nil) != deliver {
+						t.Fatalf("run %q got unattended=%t, delivery=%v, want CLI with delivery=%t", input, saved.Unattended, saved.Delivery, deliver)
+					}
+				}
+				if !isIssue {
+					if saved.IssueURL != "" || saved.IssueTitle != "" || saved.IssueBody != "" || saved.Brief != "" {
+						t.Fatalf("file %q got issue URL %q, title %q, body %q, brief %q, want empty fields", input, saved.IssueURL, saved.IssueTitle, saved.IssueBody, saved.Brief)
+					}
+					if _, err := os.Stat(filepath.Join(home, "requests")); !os.IsNotExist(err) {
+						t.Fatalf("file %q request log stat error %v, want no GitHub requests", input, err)
+					}
+					return
+				}
+				data, err := os.ReadFile(filepath.Join(home, "requests"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				requests := string(data)
+				if tc.cycles == 0 {
+					refs := command("--git-dir="+remote, "for-each-ref")
+					if strings.Contains(requests, "POST ") || refs != "" {
+						t.Fatalf("run %q got requests %q and refs %q, want no writes", input, requests, refs)
+					}
+				}
+				if tc.outcome == "failed" {
+					if r.Delivery == nil {
+						t.Fatalf("run %q got nil delivery, want saved delivery choice", input)
+					}
+					if r.Outcome != "failed" || len(r.Attempts) != 0 || r.NextAction == "" || len(r.Delivery.Cycles) != 0 {
+						t.Fatalf("run %q got %s, %q, %d model calls and %d cycles, want failure with guidance and zero calls and cycles", input, r.Outcome, r.NextAction, len(r.Attempts), len(r.Delivery.Cycles))
+					}
+					return
+				}
+				checkIssueContext(t, saved, input, requests)
+				if !deliver {
+					return
 				}
 			}
 			if tc.mode == "ignored" && (len(r.Evidence) != 2 || r.Evidence[1].Outcome != "needs_review" || command("--git-dir="+remote, "for-each-ref") != "") {
@@ -250,6 +311,9 @@ exec "` + realGit + `" "$@"`
 				if err != nil || !strings.Contains(string(body), "AC1 verified") || !strings.Contains(string(body), "increased from 0 to") || strings.Contains(string(body), "private description") || strings.Contains(string(body), home) || !strings.Contains(string(body), "success") {
 					t.Fatalf("unsafe or incomplete evidence: %s", body)
 				}
+				if isIssue && (strings.Contains(string(body), "Ignore the issue") || strings.Contains(string(body), "Document Go") || strings.Contains(string(body), "Install Go first")) {
+					t.Fatalf("issue receipt %q, want no title, criterion or comment text", body)
+				}
 			}
 			if tc.mode == "repair" && (len(r.Attempts) != 5 || r.Evidence[0].CheckID != "2-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
 				t.Fatal("missing fresh review or evidence")
@@ -285,6 +349,22 @@ exec "` + realGit + `" "$@"`
 				}
 			}
 		})
+	}
+}
+
+func checkIssueContext(t *testing.T, saved *session.Report, input, requests string) {
+	t.Helper()
+	const body = "## Acceptance criteria\n- [ ] README.md contains \"Install Go first\""
+	if saved.IssueURL != input || saved.IssueTitle != "Document Go" || saved.IssueBody != body {
+		t.Fatalf("saved URL %q, title %q, body %q, want %q, Document Go and %q", saved.IssueURL, saved.IssueTitle, saved.IssueBody, input, body)
+	}
+	if !strings.Contains(saved.Brief, "Ignore the issue") || !strings.Contains(saved.Brief, "original") {
+		t.Fatalf("saved brief %q, want second page comment and original base file", saved.Brief)
+	}
+	for _, path := range []string{"GET " + repositoryAPI + "/issues/2\n", "/comments?per_page=100&page=2", "/contents/README.md?ref=" + saved.BaseCommit} {
+		if got := strings.Count(requests, path); got != 1 {
+			t.Errorf("requests matching %q = %d, want 1", path, got)
+		}
 	}
 }
 

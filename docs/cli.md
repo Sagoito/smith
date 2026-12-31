@@ -104,6 +104,29 @@ counts depend on provider events. Unavailable costs are null. Reports can includ
 local paths and check diagnostics. Smith also saves the original story and
 clarification history there. Keep reports private.
 
+## Run a GitHub issue
+
+Use the full issue URL for the trusted Smith repository and sign in with
+`gh auth login`. Replace 42 with the intended issue number. The first command
+reads GitHub and keeps the result local. The second authorizes publication
+under the [delivery requirements](delivery.md).
+
+```sh
+smith run --headless https://github.com/Sagoito/smith/issues/42
+smith run --deliver https://github.com/Sagoito/smith/issues/42
+```
+
+Smith saves the original title and body, parsed criteria, comments and
+base-pinned file references privately. Use the story format above for
+separate criteria. A plain request becomes one criterion. Comments and
+referenced files supply context only. The limits are 256 KiB for the issue
+and comments, 32 references and 64 KiB per text file.
+
+Use the same [clarification commands](#answer-a-question) as for a file.
+Resume keeps the saved assignment and delivery choice even after an issue
+edit. Start a new run to use updated text. If intake fails, check the URL,
+access and criteria before retrying.
+
 ## Exercise the built CLI
 
 Smith can run a project-owned behavioral check before editing and on each

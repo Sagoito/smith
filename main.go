@@ -55,7 +55,7 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 		}
 		return status
 	}
-	if _, err := fmt.Fprintln(out, "Usage: smith version | smith doctor | smith init | smith run <story.md> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
+	if _, err := fmt.Fprintln(out, "Usage: smith version | smith doctor | smith init | smith run <story.md|issue-url> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
 		return 1
 	}
 	if len(args) == 0 || (len(args) == 1 && (args[0] == "--help" || args[0] == "-h")) {

@@ -27,14 +27,19 @@ func (r *run) resolvedStory() string {
 	if r.Unattended {
 		return "Unattended daemon run.\n" + r.Story + "\n\n" + r.Brief
 	}
-	if len(r.Clarifications) == 0 {
+	if len(r.Clarifications) == 0 && r.Brief == "" {
 		return r.Story
 	}
 	var s strings.Builder
 	s.WriteString(r.Story)
-	s.WriteString("\n\n## Confirmed decisions\n")
-	for i, c := range r.Clarifications {
-		fmt.Fprintf(&s, "Q%d: %s\nA%d: %s\n", i+1, c.Question, i+1, c.Answer)
+	if r.Brief != "" {
+		s.WriteString("\n\n" + r.Brief)
+	}
+	if len(r.Clarifications) > 0 {
+		s.WriteString("\n\n## Confirmed decisions\n")
+		for i, c := range r.Clarifications {
+			fmt.Fprintf(&s, "Q%d: %s\nA%d: %s\n", i+1, c.Question, i+1, c.Answer)
+		}
 	}
 	return s.String()
 }
