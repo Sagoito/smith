@@ -3,7 +3,34 @@
   "additionalProperties": false,
   "properties": {
     "decision": {"type": "string", "enum": ["approve", "reject", "uncertain"]},
-    "reason": {"type": "string"}
+    "reason": {"type": "string"},
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "criterion_id": {"type": "string"},
+          "fingerprint": {"type": "string"},
+          "outcome": {"type": "string", "enum": ["supported", "contradicted", "missing"]},
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "check_id": {"type": "string"},
+                "exit": {"type": "integer"},
+                "stdout": {"type": "string"},
+                "stderr": {"type": "string"}
+              },
+              "required": ["check_id", "exit", "stdout", "stderr"]
+            }
+          }
+        },
+        "required": ["criterion_id", "fingerprint", "outcome", "observations"]
+      }
+    }
   },
-  "required": ["decision", "reason"]
+  "required": ["decision", "reason", "claims"]
 }

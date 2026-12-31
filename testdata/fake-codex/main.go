@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"smith/internal/runtime"
 )
 
 func must(err error) {
@@ -66,6 +68,55 @@ func main() {
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
+	case "version", "regression":
+		full := "smith %s (%s)\n"
+		if step == "regression" {
+			full = "broken %s (%s)\n"
+		}
+		write("main.go", fmt.Sprintf(`package main
+import ("fmt"; "os")
+var version, commit = "dev", "unknown"
+func main() {
+ if len(os.Args)==3 && os.Args[1]=="version" && os.Args[2]=="--short" {fmt.Println(version);return}
+ if len(os.Args)!=2 || os.Args[1]!="version" {fmt.Println("Usage: smith version");os.Exit(2)}
+ fmt.Printf(%q,version,commit)
+}
+`, full))
+		result["summary"] = "PRIVATE_WORKER_SUMMARY"
+	case "version-review":
+		if option("--sandbox") != "read-only" || !strings.Contains(string(b), "git diff HEAD") || strings.Contains(string(b), "PRIVATE_WORKER_SUMMARY") {
+			panic("invalid review context")
+		}
+		_, payload, _ := strings.Cut(string(b), "## Input\n")
+		var input struct {
+			Fingerprint string
+			Checks      []struct{ Observation *runtime.Observation }
+		}
+		must(json.Unmarshal([]byte(payload), &input))
+		observations := map[string]runtime.Observation{}
+		for _, c := range input.Checks {
+			if c.Observation != nil {
+				observations[c.Observation.CheckID] = *c.Observation
+			}
+		}
+		short, full := observations["1-cli-1"], observations["1-cli-2"]
+		linked := observations["1-linked-1"]
+		invalid, extra := observations["1-cli-3"], observations["1-cli-4"]
+		if short.Stdout != "dev\n" || short.Exit != 0 || linked.Stdout != "v1.2.3\n" || linked.Exit != 0 || full.CheckID == "" || invalid.Exit != 2 || extra.Exit != 2 {
+			panic("missing CLI observations")
+		}
+		outcome := "supported"
+		if full.Stdout != "smith dev (unknown)\n" {
+			outcome = "contradicted"
+		}
+		data, err := json.Marshal(map[string]any{"decision": "approve", "reason": "checked outputs", "claims": []runtime.Claim{
+			{CriterionID: "AC1", Fingerprint: input.Fingerprint, Outcome: "supported", Observations: []runtime.Observation{short, linked}},
+			{CriterionID: "AC2", Fingerprint: input.Fingerprint, Outcome: outcome, Observations: []runtime.Observation{full, invalid, extra}},
+		}})
+		must(err)
+		write(option("-o"), string(data))
+		fmt.Println(`{"type":"turn.completed"}`)
+		return
 	case "probe", "probe-bad", "probe-green", "probe-error", "probe-silent":
 		if !strings.Contains(string(b), "check.py") {
 			panic("missing probe choices")
@@ -208,7 +259,11 @@ func TestInstall(t *testing.T) {
 	default:
 		panic(step)
 	}
-	data, err := json.Marshal(result)
+	var response any = result
+	if _, ok := result["question"]; !ok {
+		response = map[string]any{"decision": result["decision"], "reason": result["reason"], "claims": []runtime.Claim{}}
+	}
+	data, err := json.Marshal(response)
 	must(err)
 	write(option("-o"), string(data))
 	fmt.Println(`{"type":"turn.completed"}`)

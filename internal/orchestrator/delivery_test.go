@@ -414,7 +414,7 @@ func TestMissingWorkflow(t *testing.T) {
 func TestReceiptUsesRecordedSummary(t *testing.T) {
 	const summary = "`smith -h` exited 0 and printed usage"
 	r := localRun(&session.Report{Delivery: &session.Delivery{}, Evidence: []session.Evidence{{
-		CriterionID: "AC1", CheckID: "opaque-id", PublicSummary: summary,
+		CriterionID: "AC1", CheckID: "opaque-id", PublicSummary: summary, Outcome: "verified",
 		Criterion: "private requirements", Reference: "private path", Observed: "private output",
 	}}})
 	if got := r.receipt(); !strings.Contains(got, summary) || strings.Contains(got, "private requirements") || strings.Contains(got, "private path") || strings.Contains(got, "private output") {

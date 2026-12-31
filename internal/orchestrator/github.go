@@ -129,7 +129,14 @@ func (r *run) receipt() string {
 	}
 	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local %s passed and independent review approved. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, checks, len(r.Clarifications))
 	for _, e := range r.Evidence {
-		fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, e.PublicSummary)
+		if e.Outcome == "verified" {
+			fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, e.PublicSummary)
+		}
+	}
+	for _, row := range r.Coverage {
+		if row.Reviewed && row.Outcome == "supported" {
+			fmt.Fprintf(&b, "- %s verified. %s.\n", row.CriterionID, row.PublicSummary)
+		}
 	}
 	for i, c := range r.Delivery.Cycles {
 		fmt.Fprintf(&b, "\nCycle %d for `%s` · %s", i+1, c.Commit, c.Result)
@@ -144,6 +151,12 @@ func (r *run) receipt() string {
 
 func (r *run) ready(ctx context.Context, c session.Cycle) error {
 	d := r.Delivery
+	if r.Review == nil {
+		return fmt.Errorf("missing review before publication")
+	}
+	if err := r.requireCoverage(r.Progress.Iteration, r.Review.Fingerprint); err != nil {
+		return err
+	}
 	if _, err := r.draft(ctx, c.Commit); err != nil {
 		return err
 	}

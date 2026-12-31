@@ -12,20 +12,20 @@ import (
 )
 
 type reviewInput struct {
-	Story    string
-	Paths    []string
-	Checks   []session.Check
-	Evidence []session.Evidence
-	Blocker  string
+	Story       string
+	Fingerprint string
+	Paths       []string
+	Checks      []session.Check
+	Evidence    []session.Evidence
+	Blocker     string
 }
 
-// independentReview can veto a candidate. Only deterministic verification
-// can establish evidence for the criteria.
+// independentReview maps observations to criteria and can veto a candidate.
 func (r *run) independentReview(ctx context.Context, attempt int, hash string) error {
 	if (r.Unattended || slices.Contains(r.ChangedPaths, sandbox.ConfigFile)) && r.blockPolicy(hash) {
 		return nil
 	}
-	input := reviewInput{Story: r.resolvedStory(), Paths: r.ChangedPaths, Evidence: r.Evidence}
+	input := reviewInput{Story: r.resolvedStory(), Fingerprint: hash, Paths: r.ChangedPaths, Evidence: r.Evidence}
 	for _, check := range r.Checks {
 		if check.Attempt == attempt {
 			input.Checks = append(input.Checks, check)
@@ -85,12 +85,30 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if r.blockPolicy(hash) {
 		return nil
 	}
+	story, err := parse(r.Story)
+	if err != nil {
+		return err
+	}
+	rows, err := r.coverage(story.Criteria, attempt, hash, res.Claims)
+	if rows != nil {
+		r.Coverage = rows
+	}
+	if err != nil {
+		r.review("invalid independent review evidence: " + err.Error())
+		return nil
+	}
 	switch {
 	case input.Blocker != "":
 		r.review(input.Blocker)
 	case res.Decision != "approve":
 		r.review("independent review: " + res.Decision)
 	default:
+		for _, row := range rows {
+			if row.Outcome != "supported" {
+				r.review(row.CriterionID + ": " + row.Outcome + " evidence")
+				return nil
+			}
+		}
 		r.Outcome = "completed"
 		r.Reason = "all criteria verified and independently reviewed"
 	}

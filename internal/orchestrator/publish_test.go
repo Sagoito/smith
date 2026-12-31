@@ -1,11 +1,13 @@
 package orchestrator
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"smith/internal/runtime"
 	"smith/internal/session"
 )
 
@@ -45,7 +47,17 @@ func TestPublish(t *testing.T) {
 	r := localRun(&session.Report{BaseCommit: base, Review: &session.Review{Fingerprint: hash, Decision: "approve"}})
 	r.verifyCommands = [][]string{{"make", "verify"}}
 	r.Progress.Iteration = 1
-	r.Evidence = []session.Evidence{{CriterionID: "AC1", Kind: "file", Reference: "edited", Expected: "reviewed", After: 1}}
+	r.Progress.Reviewer = &runtime.Result{Decision: "approve"}
+	record := func(attempt int, want string) {
+		t.Helper()
+		criterion := `edited contains "` + want + `"`
+		r.Story = "Edit the file.\n## Acceptance criteria\n- " + criterion
+		r.Progress.ReviewHash = r.Review.Fingerprint
+		id := fmt.Sprintf("%d-file-0", attempt)
+		r.Evidence = []session.Evidence{{CriterionID: "AC1", Criterion: criterion, CheckID: id, Kind: "file", Reference: "edited", Expected: want, After: 1, Outcome: "verified"}}
+		r.Checks = append(r.Checks, session.Check{ID: id, Attempt: attempt, Fingerprint: r.Review.Fingerprint, Command: "read edited", Diagnostic: "found " + want})
+		r.Coverage = []session.Coverage{{CriterionID: "AC1", Criterion: criterion, Fingerprint: r.Review.Fingerprint, Outcome: "supported", CheckIDs: []string{id}, PublicSummary: "Verified by host checks"}}
+	}
 	if _, err := r.commit(t.Context(), base); err == nil {
 		t.Fatal("published an approval without the required check")
 	}
@@ -60,11 +72,17 @@ func TestPublish(t *testing.T) {
 		t.Fatal("published with duplicate verification evidence")
 	}
 	r.Checks = r.Checks[:1]
-	r.Evidence = []session.Evidence{{CriterionID: "AC1", Kind: "file", Reference: "edited", Expected: "reviewed", After: 2}}
+	record(1, "reviewed")
+	r.Evidence[0].After = 2
 	if _, err := r.commit(t.Context(), base); err == nil {
 		t.Fatal("published incorrect occurrence count")
 	}
 	r.Evidence[0].After = 1
+	r.Coverage[0].Fingerprint = "stale"
+	if _, err := r.commit(t.Context(), base); err == nil {
+		t.Fatal("published despite stale coverage")
+	}
+	r.Coverage[0].Fingerprint = hash
 	sha, err := r.commit(t.Context(), base)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +110,7 @@ func TestPublish(t *testing.T) {
 	}
 	r.Progress.Iteration = 2
 	r.Checks = append(r.Checks, session.Check{ID: "2-verify-1", Attempt: 2, Command: "make verify", Fingerprint: r.Review.Fingerprint})
+	record(2, "drift")
 	next, err := r.commit(t.Context(), sha)
 	if err != nil {
 		t.Fatal(err)

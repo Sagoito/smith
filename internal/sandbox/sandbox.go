@@ -6,6 +6,9 @@ import "context"
 // ConfigFile is the repository's protected root configuration.
 const ConfigFile = "smith.yaml"
 
+// LinkedFlags identifies the injected version used by CLI observations.
+const LinkedFlags = "-X main.version=v1.2.3 -X main.commit=abc1234"
+
 // Sandbox owns one candidate. Destroy releases transient resources and
 // restores the original checkout, retaining the candidate for human review.
 type Sandbox interface {
@@ -53,4 +56,5 @@ type Verification interface {
 
 type Replay interface {
 	Execute(ctx context.Context, production, added bool, args []string) (Output, error)
+	Observe(ctx context.Context, linked bool, args [][]string) ([]Output, error)
 }

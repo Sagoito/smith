@@ -105,7 +105,7 @@ case $(wc -l < "$HOME/calls" | tr -d ' ') in
    grep -Fq "base rules: $file" "$HOME/input"
   done
   if grep -Fq 'base rules: agents/engineer/instructions.md' "$HOME/input"; then exit 1; fi
-  echo '{"decision":"approve","reason":"ok"}' > "$2";exit;;
+  echo '{"decision":"approve","reason":"ok","claims":[]}' > "$2";exit;;
  *) exit 1;;
 esac
 echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/log","verification":"","question":"","reason":"ok","proposal":""}' > "$2"

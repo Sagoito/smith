@@ -69,7 +69,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
 			}
-			if err := r.requireChecks(p.Iteration, hash); err != nil {
+			if err := r.requireCoverage(p.Iteration, hash); err != nil {
 				return err
 			}
 			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
@@ -101,6 +101,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		resumeReview := r.LastStage == "review" && p.Implementation != nil && p.Reviewer != nil
 		if !resumeReview {
 			r.Evidence = nil
+			r.Coverage = nil
 			p.Reviewer = nil
 		}
 		var res runtime.Result

@@ -78,8 +78,14 @@ Write a short description, a `## Acceptance criteria` heading and one dash
 bullet per criterion. See [help](../testdata/stories/help.md) and
 [documentation](../testdata/stories/docs.md). The pilot checks the two help
 assertions and literal file requirements like `README.md contains "Install Go first".`
-Criteria outside these forms need human review. Changes to tests, verification
-or policy also trigger review. Inspect the retained checkout in every case.
+For changes to `main.go` or `cli.go` with natural-language criteria, Smith
+can also build the candidate in a disposable sandbox and observe the version,
+help and Doctor commands. The reviewer links each criterion to the exact
+output and exit status. The private report's Coverage records supported,
+contradicted and missing results with candidate fingerprints and check IDs.
+An aggregate pass alone supplies no behavioral proof. Gaps, contradictions
+and changes to tests, verification or policy still require human review.
+Inspect the retained checkout in every case.
 
 Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
 A separate read-only reviewer defaults to the implementation model. Use
