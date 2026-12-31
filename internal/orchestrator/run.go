@@ -228,8 +228,9 @@ func (r *run) perform(ctx context.Context, s Story) error {
 	var res runtime.Result
 	if saved := r.Progress.Assessment; saved != nil {
 		res = *saved
+		err = r.validatePlan(ctx, res)
 	} else {
-		res, err = r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, probes...))
+		res, err = r.call(ctx, "assessment", r.Models.Assess, "read-only", agents.Assess(raw, r.BaseCommit, probes...))
 	}
 	if err != nil {
 		return err
@@ -298,6 +299,12 @@ func (r *run) call(ctx context.Context, stage, model, mode, prompt string) (runt
 	}
 	start := time.Now()
 	res, err := r.Runtime.RunStep(ctx, r.Dir(), stage, model, mode, prompt)
+	if stage == "assessment" && err == nil {
+		err = r.validatePlan(ctx, res)
+	}
+	if err != nil {
+		res.Plan = nil
+	}
 	a.Elapsed = time.Since(start)
 	a.Tokens = res.Tokens
 	a.Outcome = "completed"

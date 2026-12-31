@@ -105,12 +105,14 @@ recovery require a complete ordered set of passing records for that attempt.
 
 The [assessor](../internal/orchestrator/run.go) selects an optional trusted
 probe. The [engineer](../internal/orchestrator/implement.go) receives the
-resolved story and, on correction, the latest diagnostic. The assessment
-summary stays out of that prompt. A past trial passed a short investigation
+resolved story, a [validated plan](../specs/020-assessment-plan/contracts/plan.md)
+and, on correction, the latest diagnostic. The plan identifies existing
+base files, interfaces, risks and proposed tests. It stays out of review
+and publication. A past trial passed a short investigation
 note. Two handoff trials changed neighboring command output despite positive
 reviews. See the [display results](../specs/007-feature-handoff/results.md)
 and [regression cases](agent-handoff-research.md#cases-to-run-before-adopting-the-change).
-Any future plan must remain advisory. Only the original criteria and fresh
+The plan remains advisory. Only the original criteria and fresh
 checks can establish success.
 
 ## Improvement through use

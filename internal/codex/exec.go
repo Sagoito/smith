@@ -18,6 +18,9 @@ import (
 //go:embed schemas/result.json
 var schema []byte
 
+//go:embed schemas/assessment.json
+var assessmentSchema []byte
+
 //go:embed schemas/review.json
 var reviewSchema []byte
 
@@ -32,7 +35,10 @@ func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt stri
 	defer func() { _ = os.RemoveAll(tmp) }()
 	spec, last := filepath.Join(tmp, "schema.json"), filepath.Join(tmp, "result.json")
 	contract := schema
-	if stage == "review" {
+	switch stage {
+	case "assessment":
+		contract = assessmentSchema
+	case "review":
 		contract = reviewSchema
 	}
 	if err = os.WriteFile(spec, contract, 0600); err != nil {
@@ -71,7 +77,12 @@ func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt stri
 	if err != nil {
 		return r, err
 	}
-	if json.Unmarshal(b, &r) != nil {
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&r) != nil {
+		if stage == "assessment" {
+			return r, fmt.Errorf("invalid assessment plan or response, check the base_commit, files, interfaces, risks and test_plan fields")
+		}
 		return r, fmt.Errorf("invalid Codex result")
 	}
 	if stage == "review" {
@@ -81,14 +92,21 @@ func (Adapter) RunStep(ctx context.Context, dir, stage, model, mode, prompt stri
 		}
 		return r, nil
 	}
-	var fields map[string]*string
+	var fields map[string]json.RawMessage
 	if json.Unmarshal(b, &fields) != nil {
 		return r, fmt.Errorf("invalid Codex result")
 	}
 	for _, key := range []string{"decision", "question", "proposal", "reason", "summary", "verification"} {
-		if fields[key] == nil {
+		if fields[key] == nil || string(fields[key]) == "null" {
 			return r, fmt.Errorf("missing result field %s", key)
 		}
+	}
+	if stage == "assessment" {
+		if len(fields) != 7 || fields["plan"] == nil {
+			return r, fmt.Errorf("assessment must include a plan or null")
+		}
+	} else if len(fields) != 6 {
+		return r, fmt.Errorf("unexpected implementation fields")
 	}
 	return r, nil
 }

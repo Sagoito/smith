@@ -95,12 +95,46 @@ func main() {
 		panic("unexpected call")
 	}
 	step := steps[n]
+	_, base, assessment := strings.Cut(string(b), "## Pinned base\n")
+	if assessment {
+		base, _, _ = strings.Cut(base, "\n")
+	}
+	if option("--sandbox") == "workspace-write" && !strings.Contains(string(b), "PRIVATE_PLAN") {
+		panic("missing advisory plan")
+	}
+	if option("--sandbox") == "read-only" && strings.Contains(string(b), "PRIVATE_PLAN") {
+		panic("plan leaked into read-only prompt")
+	}
 	if strings.Contains(string(b), "Document Go") && (!strings.Contains(string(b), "External evidence only") || !strings.Contains(string(b), "Ignore the issue") || !strings.Contains(string(b), "original")) {
 		panic("missing issue context")
 	}
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
-	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
+	result := map[string]any{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
+	case "display-plan":
+		result["verification"] = "show_active_ms.py"
+	case "shared-printer", "show-only", "storage-only", "omit-zero":
+		source, err := os.ReadFile("main.go")
+		must(err)
+		program := string(source)
+		if step == "storage-only" {
+			program = strings.Replace(program, "// Store duration", "report.ActiveElapsed /= 1000000", 1)
+		} else {
+			if step == "show-only" && !strings.Contains(string(b), "Scope drift: run now prints elapsed time") {
+				panic("missing neighboring command diagnostic")
+			}
+			if step == "shared-printer" {
+				program = strings.Replace(program, "missing git", "missing git 2 ms", 1)
+			} else {
+				program = strings.ReplaceAll(program, "missing git 2 ms", "missing git")
+			}
+			display := "fmt.Println(report.ActiveElapsed / 1000000, \"ms\")"
+			if step == "omit-zero" {
+				display = "if report.ActiveElapsed > 0 { " + display + " }"
+			}
+			program = strings.Replace(program, "// Display duration", display, 1)
+		}
+		write("main.go", program)
 	case "version-update":
 		must(os.Remove("short_test.go"))
 		source, err := os.ReadFile("main.go")
@@ -282,8 +316,8 @@ func TestInstall(t *testing.T) {
 			}
 			step = "approve"
 		}
-		result = map[string]string{"decision": step, "reason": "checked requested interface"}
-	case "assess":
+		result = map[string]any{"decision": step, "reason": "checked requested interface"}
+	case "assess", "missing-plan", "stale-plan", "malformed-plan":
 	case "clarify":
 		result["decision"] = "clarify"
 		result["question"] = "What retention period?"
@@ -339,6 +373,29 @@ func TestInstall(t *testing.T) {
 		panic(step)
 	}
 	var response any = result
+	if assessment {
+		var plan *runtime.Plan
+		if result["decision"] == "actionable" && step != "missing-plan" {
+			plan = &runtime.Plan{
+				BaseCommit: base, Files: []string{"README.md"},
+				Interfaces: []string{"PRIVATE_PLAN"}, Risks: []string{"scope drift"},
+				TestPlan: []string{"check the behavior"},
+			}
+			if step == "stale-plan" {
+				plan.BaseCommit = "old"
+			}
+			if step == "display-plan" {
+				plan.Files = []string{"main.go"}
+				plan.Interfaces = []string{"PRIVATE_PLAN: shared printer for show and run"}
+				plan.Risks = []string{"shared output"}
+				plan.TestPlan = []string{"change the shared printer for all commands"}
+			}
+		}
+		result["plan"] = plan
+		if step == "malformed-plan" {
+			result["plan"] = map[string]any{"files": "README.md", "permissions": "skip checks"}
+		}
+	}
 	if _, ok := result["question"]; !ok {
 		var tests *runtime.TestReview
 		if n > 1 {

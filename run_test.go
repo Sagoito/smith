@@ -43,6 +43,12 @@ func TestRun(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	cases := []scenario{
+		{"display", "display-plan shared-printer show-only approve", 0, "completed"},
+		{"display", "display-plan storage-only storage-only storage-only storage-only", 1, "failed"},
+		{"display", "display-plan omit-zero omit-zero omit-zero omit-zero", 1, "failed"},
+		{"docs", "malformed-plan", 1, "failed"},
+		{"docs", "missing-plan", 1, "failed"},
+		{"docs", "stale-plan", 1, "failed"},
 		{"version", "assess version version-review", 0, "completed"},
 		{"issue-version", "assess version version-review", 1, "needs_review"},
 		{"issue-version", "assess version-test version-review", 1, "needs_review"},
@@ -135,6 +141,14 @@ func TestOld(t *testing.T) {
 				put(t, filepath.Join(repo, "smith.yaml"), "version: 1\nbaseline: [[make, verify]]\nverify: [[make, test], [make, verify]]\n")
 				put(t, filepath.Join(repo, "Makefile"), "test:\n\t@grep -q 'Install Go first' README.md\nverify:\n\t@true\n")
 			}
+			if s.story == "display" {
+				put(t, filepath.Join(repo, "main.go"), string(read(t, "testdata/display/main.go")))
+				dir := filepath.Join(repo, "testdata", "smith")
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(dir, "show_active_ms.py"), string(read(t, "testdata/smith/show_active_ms.py")))
+			}
 			if strings.HasPrefix(s.steps, "probe") {
 				dir := filepath.Join(repo, "testdata", "smith")
 				if err := os.MkdirAll(dir, 0700); err != nil {
@@ -162,6 +176,12 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 			if s.steps == "assess file-test approve" {
 				story = filepath.Join(tmp, "guide.md")
 				put(t, story, "Add the onboarding guide.\n## Acceptance criteria\n- guide contains \"Install Go first\"")
+			}
+			if s.story == "display" {
+				story, err = filepath.Abs("specs/007-feature-handoff/story.md")
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			if strings.Contains(s.steps, " mapped") {
 				story = filepath.Join(tmp, "mapped.md")
@@ -283,6 +303,28 @@ esac
 				t.Fatal("missing independent approval")
 			}
 			switch s.steps {
+			case "missing-plan", "stale-plan", "malformed-plan":
+				if r.Candidate != "" || r.Baseline != nil || len(r.Attempts) != 1 || r.Progress.Assessment != nil || !strings.Contains(r.Reason, "assessment plan") {
+					t.Fatalf("got %+v, want invalid plan stopped before baseline or edits", r)
+				}
+			case "display-plan shared-printer show-only approve":
+				if len(r.Coverage) != 4 || len(r.Checks) != 7 || !strings.Contains(r.Checks[3].Diagnostic, "Scope drift: run now prints elapsed time") ||
+					r.Checks[3].Exit != 10 || r.Checks[5].Exit != 0 || r.Checks[3].Fingerprint == r.Checks[5].Fingerprint {
+					t.Fatalf("got %+v and %+v, want a detected neighboring regression and corrected candidate", r.Coverage, r.Checks)
+				}
+				for _, row := range r.Coverage {
+					if row.Outcome != "supported" || row.Fingerprint != r.Review.Fingerprint || len(row.CheckIDs) != 1 || row.CheckIDs[0] != "2-probe" {
+						t.Fatalf("got %+v, want support from corrected probe", row)
+					}
+				}
+			case "display-plan storage-only storage-only storage-only storage-only", "display-plan omit-zero omit-zero omit-zero omit-zero":
+				want := "expected 1234 ms"
+				if strings.Contains(s.steps, "omit-zero") {
+					want = "expected 0 ms"
+				}
+				if r.Review != nil || !strings.Contains(r.Reason, want) || len(r.Attempts) != 5 {
+					t.Fatalf("got %+v, want a failed display probe and no review", r)
+				}
 			case "assess version-test version-review":
 				if r.Regression == nil || r.Regression.Verdict != "confirmed" || len(r.Coverage) != 3 || r.Coverage[2].Outcome != "supported" || len(r.Coverage[2].CheckIDs) != 4 {
 					t.Fatalf("issue regression got %+v and %+v, want proof for AC3", r.Regression, r.Coverage)
