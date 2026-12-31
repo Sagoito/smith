@@ -311,9 +311,14 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	observe := false
 	for _, e := range r.Evidence {
 		if e.Outcome == "needs_review" {
-			if e.Observed == "no trusted assertion" && r.probeName == "" && (slices.Contains(paths, "main.go") || slices.Contains(paths, "cli.go")) {
-				observe = true
-				continue
+			if e.Observed == "no trusted assertion" {
+				if r.probeName == "" && (slices.Contains(paths, "main.go") || slices.Contains(paths, "cli.go")) {
+					observe = true
+					continue
+				}
+				if r.Delivery != nil {
+					continue
+				}
 			}
 			r.review(e.CriterionID + ": " + e.Observed)
 			continue
@@ -358,16 +363,18 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 			reg.Explanation = detail
 			reason += ". " + detail
 		}
-		if r.Outcome == "needs_review" {
-			reason = r.Reason + ". " + reason
+		if r.Delivery == nil || reg.Status != "compared" {
+			if r.Outcome == "needs_review" {
+				reason = r.Reason + ". " + reason
+			}
+			r.review(reason)
 		}
-		r.review(reason)
 		return nil
 	}
 	if r.Outcome == "needs_review" {
 		return nil
 	}
-	if !relevant {
+	if !relevant && r.Delivery == nil {
 		r.review("no relevant change")
 		return nil
 	}

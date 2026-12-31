@@ -283,37 +283,62 @@ func (r *run) verifiedEvidence(e session.Evidence, c session.Check, attempt int,
 	return false
 }
 
-// requireCoverage recomputes the decision before publication or delivery recovery.
-func (r *run) requireCoverage(attempt int, hash string) error {
-	if r.Regression != nil || slices.ContainsFunc(r.ChangedPaths, protected) {
-		return fmt.Errorf("test or policy change requires human review")
+// publication returns whether the candidate has complete proof. A valid
+// comparison with gaps can reach a blocked draft. Unsafe changes stay local.
+func (r *run) publication(attempt int, hash string) (complete bool, err error) {
+	if slices.ContainsFunc(r.ChangedPaths, policyFile) {
+		return false, fmt.Errorf("policy change requires human review")
+	}
+	if slices.ContainsFunc(r.ChangedPaths, protected) != (r.Regression != nil) {
+		return false, fmt.Errorf("missing or unexpected test comparison")
 	}
 	if err := r.requireChecks(attempt, hash); err != nil {
-		return err
+		return false, err
 	}
 	p := r.Progress
-	if r.Review == nil || r.Review.Fingerprint != hash || r.Review.Decision != "approve" ||
-		p.Reviewer == nil || p.Reviewer.Decision != "approve" || p.ReviewHash != hash || p.Blocker != "" {
-		return fmt.Errorf("missing independent approval for the candidate")
+	if r.Review == nil || r.Review.Fingerprint != hash || p.Reviewer == nil ||
+		p.Reviewer.Decision != r.Review.Decision || p.ReviewHash != hash || p.Blocker != "" ||
+		(r.Review.Decision != "approve" && r.Review.Decision != "uncertain") {
+		return false, fmt.Errorf("missing independent approval for the candidate")
 	}
-	story, err := parse(r.Story)
-	if err != nil {
-		return err
-	}
-	rows, err := r.coverage(story.Criteria, attempt, hash, p.Reviewer.Claims)
-	if err != nil {
-		return err
-	}
-	if len(rows) != len(r.Coverage) {
-		return fmt.Errorf("missing criterion coverage")
-	}
-	for i, row := range rows {
-		saved := r.Coverage[i]
-		if row.Outcome != "supported" || row.Fingerprint != saved.Fingerprint || row.Criterion != saved.Criterion ||
-			row.CriterionID != saved.CriterionID || row.Outcome != saved.Outcome || row.PublicSummary != saved.PublicSummary || row.Reviewed != saved.Reviewed ||
-			!slices.Equal(row.CheckIDs, saved.CheckIDs) {
-			return fmt.Errorf("invalid criterion coverage for %s", row.CriterionID)
+	for _, e := range r.Evidence {
+		if e.Outcome != "verified" && (e.Outcome != "needs_review" || e.Observed != "no trusted assertion" || e.Kind != "" || e.CheckID != "") {
+			return false, fmt.Errorf("unsafe evidence for %s", e.CriterionID)
 		}
 	}
-	return nil
+	// Recompute on a copy so a failed recovery cannot overwrite saved proof.
+	checked, report := *r, *r.Report
+	checked.Report = &report
+	if r.Regression != nil {
+		reg := *r.Regression
+		checked.Regression = &reg
+	}
+	if err := checked.reviewedCoverage(attempt, hash); err != nil {
+		return false, err
+	}
+	if r.Regression != nil && (r.Regression.Verdict != "confirmed" || checked.Regression.Verdict != "confirmed") {
+		return false, fmt.Errorf("test change requires human review")
+	}
+	if len(checked.Coverage) == 0 || len(checked.Coverage) != len(r.Coverage) {
+		return false, fmt.Errorf("missing criterion coverage")
+	}
+	for i, row := range checked.Coverage {
+		saved := r.Coverage[i]
+		if row.Fingerprint != saved.Fingerprint || row.Criterion != saved.Criterion ||
+			row.CriterionID != saved.CriterionID || row.Outcome != saved.Outcome || row.PublicSummary != saved.PublicSummary || row.Reviewed != saved.Reviewed ||
+			!slices.Equal(row.CheckIDs, saved.CheckIDs) {
+			return false, fmt.Errorf("invalid criterion coverage for %s", row.CriterionID)
+		}
+		if !slices.ContainsFunc(r.Evidence, func(e session.Evidence) bool { return e.CriterionID == row.CriterionID }) {
+			return false, fmt.Errorf("missing evidence record for %s", row.CriterionID)
+		}
+		if row.Outcome != "supported" && row.Outcome != "missing" {
+			return false, fmt.Errorf("contradicted criterion %s", row.CriterionID)
+		}
+	}
+	complete = len(r.missingCriteria()) == 0
+	if complete && r.Review.Decision != "approve" {
+		return false, fmt.Errorf("unresolved independent review concern")
+	}
+	return complete, nil
 }

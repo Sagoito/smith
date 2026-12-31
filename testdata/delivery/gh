@@ -6,6 +6,7 @@ if [ "$1" = run ]; then
   case "$mode" in
     rerun|exhausted) echo 'TLS handshake timeout' ;;
     repair|reject|budget) echo 'README.md:4:2: missing example' ;;
+    draft-repair-gap) echo 'main.go:4:2: missing example' ;;
     *) echo 'unrelated.go:1:2: syntax error' ;;
   esac
   exit
@@ -87,6 +88,7 @@ case "$5 $6" in
 JSON
     ;;
   'GET repos/Sagoito/smith/actions/workflows/verify.yml/runs?'*)
+    if [ "$mode" = draft-stale ]; then printf 'changed during CI' > README.md; fi
     attempt=1
     id=8
     outcome=success
@@ -95,7 +97,7 @@ JSON
     case "$mode" in
       rerun) [ "$attempt" = 2 ] || outcome=failure ;;
       repair|reject|budget) [ "$id" = 9 ] || outcome=failure ;;
-      exhausted|unknown) outcome=failure ;;
+      exhausted|unknown|draft-gap-failed|draft-repair-gap) outcome=failure ;;
       wrong) sha=wrong ;;
       external) attempt=2 ;;
       missing) echo '{"workflow_runs":[]}'; exit ;;

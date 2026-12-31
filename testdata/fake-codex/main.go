@@ -101,6 +101,11 @@ func main() {
 	write(log, string(old)+option("-m")+" "+option("--sandbox")+"\n")
 	result := map[string]string{"decision": "actionable", "reason": "small", "question": "", "proposal": "", "summary": "", "verification": ""}
 	switch step {
+	case "version-update":
+		must(os.Remove("short_test.go"))
+		source, err := os.ReadFile("main.go")
+		must(err)
+		write("main.go", string(source)+"// Updated example.\n")
 	case "version", "regression", "version-test":
 		if step == "version-test" {
 			write("short_test.go", `package main
@@ -141,9 +146,10 @@ func main() {
 				observations[c.Observation.CheckID] = *c.Observation
 			}
 		}
-		short, full := observations["1-cli-1"], observations["1-cli-2"]
-		linked := observations["1-linked-1"]
-		invalid, extra := observations["1-cli-3"], observations["1-cli-4"]
+		prefix := fmt.Sprintf("%d-", n/2)
+		short, full := observations[prefix+"cli-1"], observations[prefix+"cli-2"]
+		linked := observations[prefix+"linked-1"]
+		invalid, extra := observations[prefix+"cli-3"], observations[prefix+"cli-4"]
 		if short.Stdout != "dev\n" || short.Exit != 0 || linked.Stdout != "v1.2.3\n" || linked.Exit != 0 || full.CheckID == "" || invalid.Exit != 2 || extra.Exit != 2 {
 			panic("missing CLI observations")
 		}
@@ -151,7 +157,11 @@ func main() {
 		if full.Stdout != "smith dev (unknown)\n" {
 			outcome = "contradicted"
 		}
-		data, err := json.Marshal(map[string]any{"decision": "approve", "reason": "checked outputs", "tests": testReview(b, steps[1]), "claims": []runtime.Claim{
+		decision := "approve"
+		if steps[n-1] == "version-update" {
+			decision = "uncertain"
+		}
+		data, err := json.Marshal(map[string]any{"decision": decision, "reason": "checked outputs", "tests": testReview(b, steps[n-1]), "claims": []runtime.Claim{
 			{CriterionID: "AC1", Fingerprint: input.Fingerprint, Outcome: "supported", Observations: []runtime.Observation{short, linked}},
 			{CriterionID: "AC2", Fingerprint: input.Fingerprint, Outcome: outcome, Observations: []runtime.Observation{full, invalid, extra}},
 		}})

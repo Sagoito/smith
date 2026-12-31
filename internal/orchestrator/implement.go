@@ -69,10 +69,10 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
 			}
-			if err := r.requireCoverage(p.Iteration, hash); err != nil {
+			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
+			if err := r.verifyPublication(ctx, c.Commit); err != nil {
 				return err
 			}
-			c := r.Delivery.Cycles[len(r.Delivery.Cycles)-1]
 			if _, err := r.draft(ctx, c.Commit); err != nil {
 				return err
 			}
@@ -143,8 +143,16 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				return logErr
 			}
 		}
-		if err == nil && r.Outcome == "completed" && r.Delivery != nil {
-			p.Diagnostic, err = r.deliver(ctx, n < 4)
+		if err == nil && r.Delivery != nil && r.Review != nil && (r.Outcome == "completed" || r.Outcome == "needs_review") {
+			complete, decisionErr := r.publication(n, r.Review.Fingerprint)
+			if decisionErr != nil {
+				if r.Outcome != "needs_review" {
+					r.review(decisionErr.Error())
+				}
+				r.NextAction = "Inspect the retained candidate and private evidence before a new delivery."
+				return nil
+			}
+			p.Diagnostic, err = r.deliver(ctx, n < 4 && complete)
 			if err != nil || p.Diagnostic == "" {
 				return err
 			}

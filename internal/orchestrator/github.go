@@ -99,12 +99,16 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 	d := r.Delivery
 	var p pull
 	if d.Number == 0 {
+		description := "Draft pending Verify and review of the evidence for the proposed revision."
+		if gap := r.gapNotice(sha); gap != "" {
+			description = gap
+		}
 		body := map[string]any{
 			"title": "Smith story " + r.ID,
 			"base":  "main",
 			"head":  d.Branch,
 			"draft": true,
-			"body":  "Local verification and independent review passed. Smith will add the final evidence in a comment after CI passes.",
+			"body":  description,
 		}
 		if err := r.api(ctx, "POST", repositoryAPI+"/pulls", body, &p); err != nil {
 			return "", err
@@ -121,22 +125,50 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 	return p.NodeID, nil
 }
 
+func (r *run) missingCriteria() []string {
+	var gaps []string
+	for _, row := range r.Coverage {
+		if row.Outcome == "missing" {
+			gaps = append(gaps, row.CriterionID)
+		}
+	}
+	return gaps
+}
+
+func (r *run) gapNotice(sha string) string {
+	gaps := r.missingCriteria()
+	if len(gaps) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Blocked draft for `%s`. Missing evidence for %s.", sha, strings.Join(gaps, ", "))
+}
+
 func (r *run) receipt() string {
 	var b strings.Builder
 	checks := "`make verify`"
 	if len(r.verifyCommands) == 2 {
 		checks = "`make test` and " + checks
 	}
-	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local %s passed and independent review approved. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, checks, len(r.Clarifications))
-	for _, e := range r.Evidence {
-		if e.Outcome == "verified" {
-			fmt.Fprintf(&b, "- %s verified (`%s`). %s.\n", e.CriterionID, e.CheckID, e.PublicSummary)
-		}
+	fmt.Fprintf(&b, "## Smith %s\n\nBase `%s`. Local %s passed. %d clarification(s) recorded privately.\n\n", r.ID, r.BaseCommit, checks, len(r.Clarifications))
+	var sha string
+	if cycles := r.Delivery.Cycles; len(cycles) != 0 {
+		sha = cycles[len(cycles)-1].Commit
+		fmt.Fprintf(&b, "Proposed revision `%s`.\n\n", sha)
 	}
+	if gap := r.gapNotice(sha); gap != "" {
+		fmt.Fprintf(&b, "%s\n\n", gap)
+	} else {
+		b.WriteString("Independent review approved.\n\n")
+	}
+	b.WriteString("| Criterion | Result | Checks | Evidence |\n| --- | --- | --- | --- |\n")
 	for _, row := range r.Coverage {
-		if row.Reviewed && row.Outcome == "supported" {
-			fmt.Fprintf(&b, "- %s verified. %s.\n", row.CriterionID, row.PublicSummary)
+		summary := row.PublicSummary
+		for _, e := range r.Evidence {
+			if e.CriterionID == row.CriterionID && e.Kind == "file" && e.Outcome == "verified" {
+				summary = fmt.Sprintf("Literal matches increased from %d to %d", e.Before, e.After)
+			}
 		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", row.CriterionID, row.Outcome, strings.Join(row.CheckIDs, ", "), summary)
 	}
 	for i, c := range r.Delivery.Cycles {
 		fmt.Fprintf(&b, "\nCycle %d for `%s` · %s", i+1, c.Commit, c.Result)
@@ -149,12 +181,24 @@ func (r *run) receipt() string {
 	return b.String()
 }
 
+func (r *run) postEvidence(ctx context.Context, body string) error {
+	comments := fmt.Sprintf("%s/issues/%d/comments", repositoryAPI, r.Delivery.Number)
+	var comment struct{ ID int64 }
+	if err := r.api(ctx, "POST", comments, map[string]string{"body": body}, &comment); err != nil {
+		return err
+	}
+	if comment.ID <= 0 {
+		return fmt.Errorf("cannot confirm evidence comment, inspect the draft")
+	}
+	return nil
+}
+
 func (r *run) ready(ctx context.Context, c session.Cycle) error {
 	d := r.Delivery
-	if r.Review == nil {
-		return fmt.Errorf("missing review before publication")
+	if d == nil || len(d.Cycles) == 0 || c != d.Cycles[len(d.Cycles)-1] || c.Result != "success" {
+		return fmt.Errorf("missing successful CI for the proposed revision")
 	}
-	if err := r.requireCoverage(r.Progress.Iteration, r.Review.Fingerprint); err != nil {
+	if err := r.verifyPublication(ctx, c.Commit); err != nil {
 		return err
 	}
 	if _, err := r.draft(ctx, c.Commit); err != nil {
@@ -167,13 +211,8 @@ func (r *run) ready(ctx context.Context, c session.Cycle) error {
 			return err
 		}
 	}
-	comments := fmt.Sprintf("%s/issues/%d/comments", repositoryAPI, d.Number)
-	var comment struct{ ID int64 }
-	if err := r.api(ctx, "POST", comments, map[string]string{"body": r.receipt()}, &comment); err != nil {
+	if err := r.postEvidence(ctx, r.receipt()); err != nil {
 		return err
-	}
-	if comment.ID <= 0 {
-		return fmt.Errorf("cannot confirm evidence comment, inspect the draft")
 	}
 	if r.Unattended {
 		if err := r.target(ctx); err != nil {
@@ -186,6 +225,14 @@ func (r *run) ready(ctx context.Context, c session.Cycle) error {
 	node, err := r.draft(ctx, c.Commit)
 	if err != nil {
 		return err
+	}
+	if err := r.verifyPublication(ctx, c.Commit); err != nil {
+		return err
+	}
+	if gap := r.gapNotice(c.Commit); gap != "" {
+		r.review(gap)
+		r.NextAction = "Review the draft and provide the missing proof before requesting readiness."
+		return nil
 	}
 	if r.Unattended {
 		r.Outcome, r.Reason = "completed", "verified draft awaiting human review"
