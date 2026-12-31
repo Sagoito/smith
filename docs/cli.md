@@ -84,7 +84,7 @@ help and Doctor commands. The reviewer links each criterion to the exact
 output and exit status. The private report's Coverage records supported,
 contradicted and missing results with candidate fingerprints and check IDs.
 An aggregate pass alone supplies no behavioral proof. Gaps, contradictions
-and changes to tests, verification or policy still require human review.
+and changes to verification or policy still require human review.
 Inspect the retained checkout in every case.
 
 Smith uses GPT-6 Luna for assessment and GPT-6.2 Sol for implementation.
@@ -152,7 +152,8 @@ Inspect the private report's Checks. Attempt zero describes the base.
 Subsequent checks identify the candidate by fingerprint. A passing check can supply
 [structured observations](../specs/009-criterion-evidence/contracts/observations.md)
 for exact, unique story criteria. Plain text provides diagnostics only.
-Uncovered criteria and changes to tests still require human review.
+Uncovered criteria still require human review. See the [delivery guide](delivery.md)
+for the rules on publishing test edits and blocked drafts.
 Smith [replays isolated Go test additions and edits](../specs/018-regression-replay/spec.md)
 in one package after required candidate checks. The private checks compare
 the original suite before and after production edits, then run the selected

@@ -129,11 +129,12 @@ the Codex workspace sandbox with a private temporary directory. Download the
 Go vulnerability database outside that sandbox. No unrestricted fallback.
 
 Changes to verification policy or tools skip execution of the proposed gates.
-Ordinary Go test edits run under the sandbox. Both cases require human review. A fresh read-only reviewer sees the resolved story,
+Ordinary Go test edits run under the sandbox. A fresh read-only reviewer sees the resolved story,
 changed paths and current evidence. It inspects the diff and untracked files
 in place. Recheck the base revision, patch fingerprint and trusted inputs
-afterward. In M3, review concerns stop for a human. See the
-[M3 contract](../specs/003-verify-story/contracts/cli.md).
+afterward. The [publication contract](../specs/019-draft-publication/contracts/publication.md)
+allows reviewed regressions in authorized drafts and keeps unresolved
+evidence gaps visible.
 
 ### Tool access
 
@@ -275,7 +276,8 @@ cover otherwise unsupported criteria. Smith checks the base mismatch and
 the passing attempt's fingerprint, then matches unique observations by exact
 criterion text. The private report retains the observation. The public
 summary identifies the check. Existing file and help checks take precedence.
-Test changes still require human review.
+The [delivery decision](../specs/019-draft-publication/contracts/publication.md)
+requires confirmed regression evidence for test changes.
 
 ### Test additions
 
@@ -284,10 +286,10 @@ the private review reason. Smith compares against the base Git blob even
 when the worker staged edits. It removes newly declared test functions
 and their separating lines in memory and checks the remaining bytes.
 New files may contain ordinary imports from a small reviewed set and test
-functions. A mixed or uncertain edit keeps the ordinary test blocker.
+functions. Edits that cannot be isolated stay local.
 
 This description cannot establish that a test ran, caught a regression
-or preserved the existing suite. All test edits still require review.
+or preserved the existing suite. Independent review checks both.
 
 ### Test execution
 

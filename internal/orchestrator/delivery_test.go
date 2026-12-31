@@ -14,6 +14,11 @@ import (
 )
 
 func TestDelivery(t *testing.T) {
+	cache, err := exec.Command("go", "env", "GOCACHE").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOCACHE", strings.TrimSpace(string(cache)))
 	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +68,20 @@ exec "` + realGit + `" "$@"`
 		{"edited", "assess docs approve", "completed", 1},
 		{"success", "assess docs approve", "completed", 1},
 		{"blocked", "assess docs reject", "needs_review", 0},
+		{"draft-gap", "assess docs uncertain", "needs_review", 1},
+		{"draft-gap-failed", "assess docs uncertain", "failed", 1},
+		{"draft-gap-reject", "assess docs reject", "needs_review", 0},
+		{"draft-unsafe", "assess docs uncertain", "needs_review", 0},
+		{"draft-new", "assess new-test approve", "completed", 1},
+		{"draft-edit", "assess edited-test approve", "completed", 1},
+		{"draft-version", "assess version-test version-review", "completed", 1},
+		{"draft-repair-gap", "assess version-test version-review version-update version-review", "failed", 2},
+		{"draft-weakened", "assess misleading-test approve", "needs_review", 0},
+		{"draft-setup", "assess setup-test approve", "needs_review", 0},
+		{"draft-policy", "assess weak approve", "needs_review", 0},
+		{"draft-drift", "assess docs drift", "failed", 0},
+		{"draft-local", "assess docs uncertain", "needs_review", 0},
+		{"draft-stale", "assess docs approve", "failed", 1},
 		{"fork", "assess docs approve", "failed", 0},
 		{"missingmeta", "assess docs approve", "failed", 0},
 		{"otherrepo", "assess docs approve", "failed", 0},
@@ -169,6 +188,33 @@ exec "` + realGit + `" "$@"`
 				write(".gitignore", "*.out\n")
 				write("story", "Document prerequisites\n## Acceptance criteria\n- README.md contains \"Install Go first\"\n- proof.out contains \"second criterion\"")
 			}
+			switch tc.mode {
+			case "draft-version", "draft-repair-gap":
+				write("go.mod", "module demo\n\ngo 1.24\n")
+				write("main.go", "package main\nimport \"fmt\"\nvar version = \"dev\"\nfunc main(){fmt.Println(\"smith dev (unknown)\")}\n")
+				write("main_test.go", "package main\nimport \"testing\"\nfunc TestVersion(t *testing.T){if version != \"dev\" {t.Fatal(version)}}\n")
+				write("Makefile", "verify:\n\t@go test -count=1 .\n")
+				write(input, `Add a short version command for scripts that compare installed releases.
+## Acceptance criteria
+- smith version --short prints only the version followed by a newline and exits 0. Check both the default dev build and a build with an injected release version.
+- smith version retains its existing output including the commit. Unsupported arguments still exit 2.
+- Add a new Go regression test for the short form.
+`)
+			case "draft-gap", "draft-local", "draft-gap-failed", "draft-gap-reject":
+				write(input, "private description\n## Acceptance criteria\n- README.md contains \"Install Go first\"\n- Explain PRIVATE details.")
+			case "draft-new", "draft-setup", "draft-edit", "draft-weakened":
+				write("go.mod", "module demo\n\ngo 1.24\n")
+				write("old_test.go", "package main\nimport \"testing\"\nfunc TestOld(t *testing.T) {}\n")
+				if tc.mode == "draft-edit" || tc.mode == "draft-weakened" {
+					write("old_test.go", `package main
+import ("testing"; "os"; "strings")
+func TestOld(t *testing.T) {
+ b, err := os.ReadFile("README.md")
+ if err != nil || !strings.Contains(string(b), "original") { t.Errorf("wrong text: %s", b) }
+}
+`)
+				}
+			}
 			command("init", "-q", "-b", "main")
 			command("add", ".")
 			command("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
@@ -188,7 +234,7 @@ exec "` + realGit + `" "$@"`
 			if isIssue {
 				input = "https://github.com/Sagoito/smith/issues/2"
 			}
-			deliver := tc.mode != "local" && tc.mode != "issue-local"
+			deliver := tc.mode != "local" && tc.mode != "issue-local" && tc.mode != "draft-local"
 			r, err := localEngine().Start(ctx, input, deliver)
 			if err != nil {
 				t.Fatal(err)
@@ -204,6 +250,15 @@ exec "` + realGit + `" "$@"`
 				if err != nil {
 					t.Fatal(err)
 				}
+			}
+			if tc.mode == "draft-local" {
+				if r.Delivery != nil || r.Outcome != tc.outcome || command("--git-dir="+remote, "for-each-ref") != "" {
+					t.Fatalf("local run got %s, delivery %v, want needs_review and no writes", r.Outcome, r.Delivery)
+				}
+				if _, err := os.Stat(filepath.Join(home, "requests")); !os.IsNotExist(err) {
+					t.Fatalf("local delivery made host requests, stat error %v", err)
+				}
+				return
 			}
 			if tc.mode == "local" || isIssue {
 				saved, err := session.Show(r.ID)
@@ -292,7 +347,7 @@ exec "` + realGit + `" "$@"`
 				t.Fatalf("got %s (%s), cycles %+v", r.Outcome, r.Reason, r.Delivery.Cycles)
 			}
 			saved, err := session.Show(r.ID)
-			if err != nil || len(saved.Delivery.Cycles) != tc.cycles || saved.Pending() == nil {
+			if err != nil || saved.Outcome != tc.outcome || len(saved.Delivery.Cycles) != tc.cycles || saved.Pending() == nil {
 				t.Fatalf("unexpected saved state: %v", err)
 			}
 			if command("status", "--porcelain") != "" {
@@ -300,6 +355,57 @@ exec "` + realGit + `" "$@"`
 			}
 			raw, _ := os.ReadFile(filepath.Join(home, "requests"))
 			requests := string(raw)
+			if tc.cycles == 0 && strings.Contains(requests, "POST ") {
+				t.Fatalf("zero-cycle run made a write: %q", requests)
+			}
+			if strings.HasPrefix(tc.mode, "draft-") {
+				refs := command("--git-dir="+remote, "for-each-ref", "--format=%(objectname)")
+				if tc.cycles == 0 {
+					if refs != "" || strings.Contains(requests, "POST ") || r.NextAction == "" {
+						t.Fatalf("unsafe change got refs %q, requests %q and action %q, want no writes and guidance", refs, requests, r.NextAction)
+					}
+				} else if refs != r.Delivery.Cycles[tc.cycles-1].Commit || r.Delivery.Number != 7 {
+					t.Fatalf("got refs %q and delivery %+v, want the proposed commit and draft 7", refs, r.Delivery)
+				}
+				if tc.mode == "draft-repair-gap" {
+					body, err := os.ReadFile(filepath.Join(home, "receipt"))
+					if err != nil || !strings.Contains(string(body), "Blocked draft") || !strings.Contains(string(body), "AC3") ||
+						!strings.Contains(string(body), refs) || strings.Contains(string(body), "approved") ||
+						strings.Count(requests, "/comments") != 1 || strings.Contains(requests, "PATCH ") || r.Delivery.Cycles[1].Result != "failure" {
+						t.Fatalf("got %q, %v, requests %q and cycles %+v, want one gap notice for the failed repair", body, err, requests, r.Delivery.Cycles)
+					}
+				}
+				if tc.mode == "draft-gap" {
+					body, err := os.ReadFile(filepath.Join(home, "receipt"))
+					initial, readErr := os.ReadFile(filepath.Join(home, "body"))
+					if readErr != nil || !strings.Contains(string(initial), "Blocked draft") || !strings.Contains(string(initial), "AC2") || strings.Contains(string(initial), "PRIVATE") {
+						t.Fatalf("got initial body %q, %v, want blocked AC2 and no private text", initial, readErr)
+					}
+					if err != nil || !strings.Contains(string(body), "Blocked draft") || !strings.Contains(string(body), "| AC2 | missing |") ||
+						!strings.Contains(string(body), refs) || strings.Contains(string(body), "PRIVATE") || strings.Contains(string(body), "approved") ||
+						!strings.Contains(r.Reason, "AC2") || r.Exit() == 0 {
+						t.Fatalf("blocked outcome %s, receipt %q, %v, want AC2 gap and no private text or approval", r.Reason, body, err)
+					}
+				}
+				if (tc.mode == "draft-stale" || tc.mode == "draft-gap-failed") && strings.Contains(requests, "/comments") {
+					t.Fatalf("stale candidate posted evidence: %q", requests)
+				}
+				if tc.mode == "draft-gap-failed" && (r.Delivery.Cycles[0].Result != "failure" || !strings.Contains(r.Reason, "AC2")) {
+					t.Fatalf("got %s and %+v, want CI failure with missing AC2", r.Reason, r.Delivery.Cycles)
+				}
+				if tc.mode == "draft-edit" || tc.mode == "draft-new" {
+					if r.Regression == nil || r.Regression.Verdict != "confirmed" || !strings.Contains(requests, "/comments") {
+						t.Fatalf("got regression %+v and requests %q, want confirmed comparison and evidence", r.Regression, requests)
+					}
+					file := "main_test.go"
+					if tc.mode == "draft-edit" {
+						file = "old_test.go"
+					}
+					if got := command("--git-dir="+remote, "show", refs+":"+file); !strings.Contains(got, "Install Go first") {
+						t.Fatalf("got %s, want the reviewed test on the remote", got)
+					}
+				}
+			}
 			if strings.Count(requests, "POST graphql") != boolCount(tc.outcome == "completed") || strings.Count(requests, "POST repos/Sagoito/smith/pulls --input -") != boolCount(tc.cycles > 0) {
 				t.Fatalf("unexpected writes: %s", requests)
 			}
@@ -308,7 +414,16 @@ exec "` + realGit + `" "$@"`
 					t.Fatalf("base evidence missing: %+v, %+v", r.Preflight, r.Baseline)
 				}
 				body, err := os.ReadFile(filepath.Join(home, "receipt"))
-				if err != nil || !strings.Contains(string(body), "AC1 verified") || !strings.Contains(string(body), "increased from 0 to") || strings.Contains(string(body), "private description") || strings.Contains(string(body), home) || !strings.Contains(string(body), "success") {
+				if tc.mode == "draft-version" {
+					if err != nil || strings.Count(string(body), "| supported |") != 3 ||
+						!strings.Contains(string(body), "1-added-base") || !strings.Contains(string(body), "1-linked-1") ||
+						!strings.Contains(string(body), r.Delivery.Cycles[0].Commit) || strings.Contains(string(body), "dev") ||
+						strings.Contains(string(body), "short version command") || strings.Contains(string(body), "go run") {
+						t.Fatalf("got receipt %q, %v, want three supported criteria, revision and references without private details", body, err)
+					}
+					return
+				}
+				if err != nil || !strings.Contains(string(body), "| AC1 | supported |") || !strings.Contains(string(body), "increased from 0 to") || strings.Contains(string(body), "private description") || strings.Contains(string(body), home) || !strings.Contains(string(body), "success") {
 					t.Fatalf("unsafe or incomplete evidence: %s", body)
 				}
 				if isIssue && (strings.Contains(string(body), "Ignore the issue") || strings.Contains(string(body), "Document Go") || strings.Contains(string(body), "Install Go first")) {
@@ -412,11 +527,11 @@ func TestMissingWorkflow(t *testing.T) {
 }
 
 func TestReceiptUsesRecordedSummary(t *testing.T) {
-	const summary = "`smith -h` exited 0 and printed usage"
-	r := localRun(&session.Report{Delivery: &session.Delivery{}, Evidence: []session.Evidence{{
-		CriterionID: "AC1", CheckID: "opaque-id", PublicSummary: summary, Outcome: "verified",
-		Criterion: "private requirements", Reference: "private path", Observed: "private output",
-	}}})
+	const summary = "Reviewed CLI observations"
+	r := localRun(&session.Report{Delivery: &session.Delivery{}, Coverage: []session.Coverage{{
+		CriterionID: "AC1", CheckIDs: []string{"1-cli-1"}, PublicSummary: summary, Outcome: "supported",
+		Criterion: "private requirements",
+	}}, Evidence: []session.Evidence{{Reference: "private path", Observed: "private output"}}})
 	if got := r.receipt(); !strings.Contains(got, summary) || strings.Contains(got, "private requirements") || strings.Contains(got, "private path") || strings.Contains(got, "private output") {
 		t.Fatalf("unexpected receipt: %s", got)
 	}

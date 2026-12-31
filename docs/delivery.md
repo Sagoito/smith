@@ -30,17 +30,25 @@ run for the exact main SHA, including all seven required jobs from the same
 attempt. The lookup consumes no delivery cycle. Assumptions and diagnostics
 stay in the local report.
 
-This choice survives clarification. After local approval Smith pushes a new
+This choice survives clarification. After local checks and review Smith pushes a new
 `codex/smith-<id>` branch, opens a draft and waits for Verify. A recognized
 network interruption can trigger one rerun. A diagnostic on a changed file
 can instead trigger repair with fresh checks and independent review. Both
 paths share a hard limit of two CI cycles. A diagnostic outside the changed
 files stops automation even if a network error appears in the same log.
 
+Smith can include ordinary added or edited tests after confirming their
+regression evidence and preserved coverage. A safe candidate missing proof
+can reach a blocked draft. Smith reports the missing criterion IDs and
+returns `needs_review` even if CI passes. A rejected review, weakened tests,
+unsafe changes or failed local checks keep the candidate local. Inspect the
+private report and resolve the blocker before starting another delivery.
+
 Smith verifies file criteria against the proposed Git tree before pushing
 through the validated `origin` remote. Ignored files cannot supply evidence.
-After CI passes, Smith posts a verification comment and confirms its creation
-before requesting human review. The PR description remains editable.
+After CI passes, Smith posts a criterion table for the exact revision.
+Only complete, approved CLI evidence can request readiness. Daemon runs
+retain draft status. The PR description remains editable.
 
 If delivery stops, inspect the reported branch, revision and PR before taking
 action. A reserved cycle can mean a write was interrupted. Smith never replays

@@ -56,8 +56,9 @@ open a public draft PR and post verification evidence.
   The sandbox restricts writes but can read files outside the worktree.
   Keep sensitive data off the host. Keep reports and the daemon socket private.
 - The pilot checks specific help assertions and literal file requirements.
-  Unsupported criteria and changes to tests, verification or policy need
-  human review. See [evidence and review](docs/cli.md#exercise-the-built-cli).
+  Unsupported criteria and changes to verification or policy need human
+  review. See [evidence and review](docs/cli.md#exercise-the-built-cli)
+  and [delivery rules for test edits](docs/delivery.md).
 - The [roadmap](docs/roadmap.md) covers planned GitHub Actions support,
   stronger isolation and other repositories.
 
