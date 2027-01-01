@@ -31,9 +31,9 @@ func (r *run) probe(ctx context.Context, scratch string, attempt int, hash strin
 	}
 	if build.Exit != 0 {
 		if attempt == 0 {
-			return fmt.Errorf("cannot build base for %s", r.probeName)
+			return fmt.Errorf("cannot build base for %s with %s, inspect the pinned base and build tools", r.probeName, build.Command)
 		}
-		return checkFailure("probe build", build.Diagnostic)
+		return checkFailure(build.Command, build.Diagnostic)
 	}
 	// Keep the script outside the build's writable scratch space.
 	script, err := r.Sandbox.WriteProbe(r.probeName, source)
@@ -55,7 +55,7 @@ func (r *run) probe(ctx context.Context, scratch string, attempt int, hash strin
 			if attempt == 0 {
 				return nil
 			}
-			return defect{r.probeName + " failed: " + private.ReplaceAllString(c.Diagnostic, "[redacted]")}
+			return checkFailure(c.Command, c.Diagnostic)
 		}
 	}
 	return fmt.Errorf("probe %s could not establish behavior (exit %d), inspect %s", r.probeName, c.Exit, c.ID)

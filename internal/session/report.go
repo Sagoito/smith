@@ -36,6 +36,7 @@ type Progress struct {
 	ReviewHash, Blocker                  string
 	Before                               []int
 	Iteration                            int
+	ReviewAttempt                        int `json:",omitempty"`
 	Diagnostic                           string
 }
 

@@ -35,7 +35,7 @@ func SandboxIn(ctx context.Context, dir, goRoot, scratch, name string, args ...s
 // Observe retains both streams, including stderr from a successful command.
 // Incomplete output cannot be used as evidence.
 func Observe(ctx context.Context, dir, goRoot, scratch, name string, args ...string) ([]byte, []byte, error) {
-	var streams capture
+	streams := capture{stdout: limitedBuffer{limit: 4096}, stderr: limitedBuffer{limit: 4096}}
 	out, err := sandboxIn(ctx, dir, goRoot, scratch, "", &streams, name, args...)
 	return out, streams.stderr.buf.Bytes(), err
 }
@@ -44,12 +44,13 @@ type capture struct{ stdout, stderr limitedBuffer }
 
 type limitedBuffer struct {
 	buf      bytes.Buffer
+	limit    int
 	overflow bool
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	n := len(p)
-	if remaining := 4096 - b.buf.Len(); n > remaining {
+	if remaining := b.limit - b.buf.Len(); n > remaining {
 		b.overflow = true
 		p = p[:remaining]
 	}
@@ -108,7 +109,7 @@ func sandboxIn(ctx context.Context, dir, goRoot, scratch, modules string, stream
 	data, started := bytes.CutPrefix(out, []byte(marker))
 	if !started {
 		if exit, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("sandbox startup: %v: %.300s", err, exit.Stderr)
+			return nil, fmt.Errorf("sandbox startup: %v", exit)
 		}
 		return nil, fmt.Errorf("sandbox did not start check: %v", err)
 	}
@@ -137,7 +138,19 @@ func execute(ctx context.Context, dir string, input io.Reader, env []string, str
 	cmd.Env = append(cmd.Env, env...)
 	var out []byte
 	var err error
-	if streams == nil {
+	if streams == nil && name == "codex" && len(args) > 0 && args[0] == "sandbox" {
+		// Cmd.Output otherwise returns only the ends of long stderr,
+		// potentially separating a credential from its label.
+		stderr := limitedBuffer{limit: 128 << 10}
+		cmd.Stderr = &stderr
+		out, err = cmd.Output()
+		if exit, ok := err.(*exec.ExitError); ok {
+			if stderr.overflow {
+				return nil, fmt.Errorf("sandbox diagnostic exceeded limit")
+			}
+			exit.Stderr = stderr.buf.Bytes()
+		}
+	} else if streams == nil {
 		out, err = cmd.Output()
 	} else {
 		cmd.Stdout, cmd.Stderr = &streams.stdout, &streams.stderr

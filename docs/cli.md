@@ -61,7 +61,12 @@ Each configured candidate command runs in a fresh sandbox snapshot built
 from the pinned tree and the fingerprinted edits. Ignored files cannot
 supply a passing check. Smith stops on missing commands, stale evidence
 or runner failures. A diagnostic tied to a changed file can trigger a
-correction. The next attempt runs every configured command again.
+correction. The engineer receives the failing command and a bounded,
+redacted diagnostic with the location when known. The next attempt runs
+every configured command again. Review and publication require checks for
+that attempt and fingerprint. On recovery, Smith rechecks the retained
+candidate and refuses stale evidence. Inspect the reported operator action
+for baseline and infrastructure failures.
 
 ```sh
 demo=$(mktemp -d) || exit 1

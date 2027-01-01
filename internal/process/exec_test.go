@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +31,25 @@ func TestReplaySocketScope(t *testing.T) {
 		want := runtime.GOOS == "darwin" && tc.fullSuite
 		if err != nil || strings.Contains(string(out), "--allow-unix-socket") != want || want && !strings.Contains(string(out), "--allow-unix-socket "+dir+" ") {
 			t.Errorf("go %v got %q, %v, want scratch socket grant %t", tc.args, out, err, want)
+		}
+	}
+}
+
+func TestSandboxDiagnostic(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	if err := os.WriteFile(filepath.Join(dir, "codex"), []byte("#!/bin/sh\nshift 4\nexec \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{80000, 132000} {
+		_, err := Sandbox(t.Context(), "", dir, "/bin/sh", "-c", "printf '%*s' \"$1\" '' >&2; exit 1", "test", strconv.Itoa(size))
+		var exit *exec.ExitError
+		if size > 128<<10 {
+			if err == nil || !strings.Contains(err.Error(), "exceeded limit") {
+				t.Fatalf("got %v, want oversized diagnostic failure", err)
+			}
+		} else if !errors.As(err, &exit) || len(exit.Stderr) != size {
+			t.Fatalf("got %v, want exit with all %d diagnostic bytes", err, size)
 		}
 	}
 }

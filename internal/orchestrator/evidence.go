@@ -109,6 +109,9 @@ func (r *run) observeCLI(ctx context.Context, attempt int, hash string) error {
 			return fmt.Errorf("incomplete CLI observations")
 		}
 		for i, result := range results {
+			if private.Match(result.Stdout) || private.Match(result.Stderr) {
+				return fmt.Errorf("sensitive CLI output, inspect the candidate locally")
+			}
 			if !utf8.Valid(result.Stdout) || !utf8.Valid(result.Stderr) {
 				return fmt.Errorf("invalid CLI observation encoding")
 			}
@@ -296,8 +299,8 @@ func (r *run) publication(attempt int, hash string) (complete bool, err error) {
 		return false, err
 	}
 	p := r.Progress
-	if r.Review == nil || r.Review.Fingerprint != hash || p.Reviewer == nil ||
-		p.Reviewer.Decision != r.Review.Decision || p.ReviewHash != hash || p.Blocker != "" ||
+	if r.Review == nil || r.Review.Fingerprint != hash || !r.currentReview(attempt, hash) ||
+		p.Reviewer.Decision != r.Review.Decision || p.Blocker != "" ||
 		(r.Review.Decision != "approve" && r.Review.Decision != "uncertain") {
 		return false, fmt.Errorf("missing independent approval for the candidate")
 	}

@@ -151,16 +151,26 @@ var locationPattern = regexp.MustCompile(`^([^:\s]+):[0-9]+(:[0-9]+)?: .+`)
 // and timestamps prepended by gh. Never forward the full log to a model.
 func classify(log string, paths []string) (string, error) {
 	transient := false
-	var diagnostic string
+	var failure string
 	for line := range strings.Lines(log) {
+		var command string
 		if strings.Contains(line, "permission denied") || strings.Contains(line, "authentication failed") {
 			return "", fmt.Errorf("CI requires credentials or permissions")
 		}
 		if strings.Contains(line, "TLS handshake timeout") || strings.Contains(line, "connection reset by peer") {
 			transient = true
+		} else if cause := infrastructureFailure(line); cause != "" {
+			return "", fmt.Errorf("CI: %s", cause)
 		}
-		if i := strings.LastIndexByte(line, '\t'); i >= 0 {
-			line = line[i+1:]
+		line = redact(line)
+		_, fields, _ := strings.Cut(line, "\t")
+		if step, output, ok := strings.Cut(fields, "\t"); ok {
+			step = strings.TrimPrefix(step, "Run ")
+			switch step {
+			case "make verify", "make test", "make tests", "make acceptance", "make quality", "make security", "make build-linux", "make build-macos", "make snapshot":
+				command = step + " failed: "
+				line = output
+			}
 		}
 		if stamp, rest, ok := strings.Cut(line, " "); ok {
 			if _, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
@@ -172,14 +182,14 @@ func classify(log string, paths []string) (string, error) {
 			if !slices.Contains(paths, m[1]) {
 				return "", fmt.Errorf("CI diagnostic outside changed files, inspect Verify")
 			}
-			diagnostic = bounded(private.ReplaceAllString(line, "[redacted]"))
+			failure = command + diagnostic(line)
 		}
 	}
-	if transient && diagnostic == "" {
+	if transient && failure == "" {
 		return "", nil
 	}
-	if diagnostic != "" && !transient {
-		return diagnostic, nil
+	if failure != "" && !transient {
+		return failure, nil
 	}
 	return "", fmt.Errorf("CI failure cannot be attributed safely, inspect Verify")
 }
@@ -192,8 +202,12 @@ func (r *run) failure(ctx context.Context, c session.Cycle) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cannot read failed Verify steps: %w", err)
 	}
-	if err := r.Record("output", bounded(private.ReplaceAllString(string(data), "[redacted]"))); err != nil {
-		return "", err
+	failure, err := classify(string(data), r.ChangedPaths)
+	if failure != "" {
+		failure = fmt.Sprintf("Verify run %d attempt %d: %s", c.RunID, c.Attempt, failure)
 	}
-	return classify(string(data), r.ChangedPaths)
+	if logErr := r.Record("output", failure); logErr != nil {
+		return "", logErr
+	}
+	return failure, err
 }

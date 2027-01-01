@@ -87,7 +87,7 @@ func (r *run) replayTests(ctx context.Context, n int, hash, pkg string, changes 
 				}
 			}
 			slices.Sort(details)
-			check.Diagnostic = bounded(strings.Join(details, ", ") + "\n" + check.Diagnostic)
+			check.Diagnostic = bounded(redact(strings.Join(details, ", ") + "\n" + check.Diagnostic))
 		}
 		if err == nil && strings.HasPrefix(check.Diagnostic, "…") {
 			err = fmt.Errorf("truncated replay evidence")
@@ -98,7 +98,7 @@ func (r *run) replayTests(ctx context.Context, n int, hash, pkg string, changes 
 			return "", logErr
 		}
 		if err != nil {
-			return "execution inconclusive: " + run.label + ": " + bounded(err.Error()), nil
+			return "execution inconclusive: " + run.label + ": " + bounded(redact(err.Error())), nil
 		}
 		if run.selected && !run.production {
 			before = events
@@ -119,7 +119,7 @@ func (run testRun) execute(ctx context.Context, views sandbox.Replay, args []str
 	out := result.Stdout
 	c.Exit = result.Exit
 	if c.Exit != 0 {
-		c.Diagnostic = bounded(string(out) + string(result.Stderr))
+		c.Diagnostic = bounded(redact(string(out) + string(result.Stderr)))
 	}
 	if err != nil {
 		return nil, err
@@ -158,5 +158,5 @@ func failureOutput(out []byte, events testEvents, fallback string) string {
 	if messages.Len() == 0 {
 		return fallback
 	}
-	return bounded(strings.TrimSpace(messages.String()))
+	return bounded(redact(strings.TrimSpace(messages.String())))
 }
