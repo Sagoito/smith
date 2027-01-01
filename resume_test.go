@@ -24,7 +24,7 @@ func (f *fixture) invoke(t *testing.T, code int, input string, args ...string) s
 	if c.ProcessState == nil || c.ProcessState.ExitCode() != code {
 		t.Fatalf("%v expected exit %d: %v %s", args, code, err, out)
 	}
-	if f.id == "" && code == 3 {
+	if f.id == "" && (code == 3 || bytes.Contains(out, []byte(" needs_review: "))) {
 		f.id = strings.Fields(string(out))[0]
 		_, path, ok := strings.Cut(string(out), "Report: ")
 		if !ok {
@@ -86,6 +86,103 @@ func TestResume(t *testing.T) {
 		return f
 	}
 	const literal = `README.md contains "milliseconds".`
+	const partial = "assess late-question finish-partial approve"
+	t.Run("implementation terminal", func(t *testing.T) {
+		f := setup(t, partial, literal)
+		out := f.invoke(t, 0, "milliseconds\n", "run", "--interactive", f.story)
+		if !strings.Contains(out, "Q1: Which retention policy?") || !strings.Contains(out, "completed") {
+			t.Fatalf("run --interactive got %q, want the question and completed run", out)
+		}
+	})
+	t.Run("implementation restart", func(t *testing.T) {
+		f := setup(t, "units answered late-question finish-partial approve", literal)
+		f.invoke(t, 3, "", "run", "--headless", f.story)
+		out := f.invoke(t, 3, "", "resume", f.id, "--question", "1", "--answer", "milliseconds")
+		paused := f.load(t)
+		if !strings.Contains(out, "Q2: Which retention policy?") || paused.LastStage != "implementation" ||
+			paused.Progress.Pause == nil || !paused.Deadline.IsZero() || paused.Baseline == nil ||
+			string(read(t, filepath.Join(paused.Candidate, "README.md"))) != "partial" || len(paused.Checks) != 0 {
+			t.Fatalf("resume --question 1 got %q and %+v, want the second question with retained work", out, paused)
+		}
+		before := read(t, f.report)
+		f.invoke(t, 3, "", "resume", f.id, "--interactive")
+		f.invoke(t, 1, "", "resume", f.id, "--question", "1", "--answer", "milliseconds")
+		if !bytes.Equal(before, read(t, f.report)) {
+			t.Fatal("EOF or stale answer consumed the pause")
+		}
+		t.Setenv("SMITH_IMPLEMENT_MODEL", "changed")
+		t.Setenv("SMITH_REVIEW_MODEL", "changed")
+		time.Sleep(125 * time.Millisecond)
+		f.invoke(t, 0, "", "resume", f.id, "--question", "2", "--answer", "milliseconds")
+		r := f.load(t)
+		if r.Candidate != paused.Candidate || r.BaseCommit != paused.BaseCommit || r.Models != paused.Models ||
+			r.Progress.Iteration != 2 || r.Progress.Pause != nil || len(r.Attempts) != 5 || r.Review == nil ||
+			r.Review.Fingerprint == paused.Progress.Pause.Fingerprint || len(r.Checks) == 0 ||
+			r.Checks[0].Attempt != 2 || r.Checks[0].Fingerprint != r.Review.Fingerprint ||
+			time.Since(r.Start)-r.ActiveElapsed < 125*time.Millisecond {
+			t.Fatalf("resume --question 2 got %+v, want a fresh check and review of the finished candidate", r)
+		}
+		f.invoke(t, 1, "", "resume", f.id, "--question", "2", "--answer", "milliseconds")
+		if got := string(read(t, f.log)); got != "original-read read-only\noriginal-read read-only\noriginal-edit workspace-write\noriginal-edit workspace-write\noriginal-review read-only\n" {
+			t.Fatalf("unexpected model calls %q", got)
+		}
+	})
+	t.Run("implementation limits", func(t *testing.T) {
+		for _, steps := range []string{"assess wrong wrong wrong late-question", "assess late-question late-question"} {
+			f := setup(t, steps, literal)
+			f.invoke(t, 1, "milliseconds\n", "run", "--interactive", f.story)
+			r := f.load(t)
+			if r.Outcome != "needs_review" || r.Pending() == nil || len(r.Attempts) != len(strings.Fields(steps)) {
+				t.Fatalf("run --interactive got %+v, want review after %q", r, steps)
+			}
+		}
+	})
+	t.Run("implementation drift", func(t *testing.T) {
+		for _, change := range []string{"edits", "index", "tool", "missing", "journal", "state", "expired"} {
+			t.Run(change, func(t *testing.T) {
+				f := setup(t, partial, literal)
+				tool := filepath.Join(f.repo, ".smith", "bin", "tool")
+				if err := os.MkdirAll(filepath.Dir(tool), 0700); err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(f.repo, ".git", "info", "exclude"), ".smith/\n")
+				put(t, tool, "original")
+				f.invoke(t, 3, "", "run", "--headless", f.story)
+				r := f.load(t)
+				exit := 1
+				switch change {
+				case "edits":
+					put(t, filepath.Join(r.Candidate, "README.md"), "diverged")
+				case "index":
+					command(t, r.Candidate, "git", "update-index", "--assume-unchanged", "Makefile")
+				case "tool":
+					put(t, tool, "changed")
+				case "missing":
+					command(t, f.repo, "git", "worktree", "remove", "--force", r.Candidate)
+				case "journal":
+					if err := os.Remove(filepath.Join(filepath.Dir(f.report), "events.db")); err != nil {
+						t.Fatal(err)
+					}
+				case "state", "expired":
+					if change == "expired" {
+						r.ActiveElapsed = 30 * time.Minute
+						exit = 124
+					} else {
+						r.Progress.Iteration++
+					}
+					data, err := json.Marshal(r)
+					if err != nil {
+						t.Fatal(err)
+					}
+					put(t, f.report, string(data))
+				}
+				f.invoke(t, exit, "", "resume", f.id, "--question", "1", "--answer", "milliseconds")
+				if got := f.load(t); len(got.Attempts) != 2 || got.Clarifications[0].Answer != "" || got.Review != nil {
+					t.Fatalf("resume after %s got %+v, want a stop before dispatch or answer consumption", change, got)
+				}
+			})
+		}
+	})
 	t.Run("issue", func(t *testing.T) {
 		f := setup(t, "units answered docs approve", literal)
 		put(t, filepath.Join(filepath.Dir(f.repo), "mode"), "issue-local")

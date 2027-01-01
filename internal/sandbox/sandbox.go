@@ -14,7 +14,8 @@ const LinkedFlags = "-X main.version=v1.2.3 -X main.commit=abc1234"
 type Sandbox interface {
 	Capacity(dir string) error
 	Prepare(ctx context.Context, dir, base string, setup [][]string) error
-	Provision(ctx context.Context, dir, base string) (string, error)
+	Provision(ctx context.Context, dir, base string, retain bool) (string, error)
+	PauseInputs(context.Context) (string, error)
 	Execute(ctx context.Context, scratch, name string, args ...string) (Output, error)
 	Diff(context.Context) ([]string, string, error)
 	Destroy() error

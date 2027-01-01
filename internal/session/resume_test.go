@@ -19,7 +19,7 @@ func TestInvalidPause(t *testing.T) {
 	r.Branch = "main"
 	r.Models = runtime.Models{Assess: "a", Implement: "b", Review: "c"}
 	r.Clarifications = []Clarification{{Question: "Which?"}}
-	r.Attempts = []Attempt{{Stage: "assessment", Ordinal: 1, Outcome: "completed", Assignment: "a"}}
+	r.Attempts = []Attempt{{Stage: "assessment", Ordinal: 1, Calls: 1, Outcome: "completed", Assignment: "a"}}
 	if err := r.Pending(); err != nil {
 		t.Fatal(err)
 	}

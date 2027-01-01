@@ -44,6 +44,12 @@ func (r *run) resolvedStory() string {
 	return s.String()
 }
 
+func (r *run) accept(answer string) {
+	r.Clarifications[len(r.Clarifications)-1].Answer = answer
+	r.Outcome = "running"
+	r.Reason, r.NextAction = "", ""
+}
+
 func (r *run) pause(question, reason string) error {
 	question = strings.TrimSpace(question)
 	if question == "" {
@@ -56,7 +62,7 @@ func (r *run) pause(question, reason string) error {
 	}
 	for _, previous := range r.Clarifications {
 		if strings.EqualFold(question, previous.Question) {
-			r.review("assessment repeated an answered question: " + question)
+			r.review(r.LastStage + " repeated an answered question: " + question)
 			r.NextAction = "Review the saved answers and refine the story."
 			return nil
 		}

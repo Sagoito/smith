@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 mode=$(cat "$HOME/mode")
+if [ "$mode" = repair-pause ]; then mode=repair; fi
 echo "$*" >> "$HOME/requests"
 if [ "$1" = run ]; then
   case "$mode" in

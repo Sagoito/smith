@@ -295,9 +295,27 @@ func TestInstall(t *testing.T) {
 			write("other_test.go", "package main\nfunc init() {}\n")
 		}
 	case "late-question":
+		if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), "inspect the retained edits") {
+			panic("missing resume guidance")
+		}
 		write("README.md", "partial")
 		result["decision"] = "clarify"
 		result["question"] = "Which retention policy?"
+		result["reason"] = "retention requires a decision"
+	case "finish-partial":
+		data, err := os.ReadFile("README.md")
+		must(err)
+		if string(data) != "partial" || !strings.Contains(string(b), "Which retention policy?\n") || !strings.Contains(string(b), ": milliseconds\n") {
+			panic("missing partial edits or decision")
+		}
+		if strings.Contains(os.Getenv("FAKE_STEPS"), "docs approve late-question") {
+			if !strings.Contains(string(b), "Verify run 8 attempt 1: make quality failed") {
+				panic("missing CI diagnostic")
+			}
+			write("README.md", "Install Go first, then set up Git.")
+		} else {
+			write("README.md", "partial milliseconds")
+		}
 	case "change-guidance":
 		write("README.md", "Install Go first")
 		for _, dir := range []string{"agents/reviewer", "skills/code-review"} {

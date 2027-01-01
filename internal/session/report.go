@@ -32,12 +32,18 @@ type Preflight struct {
 
 // Progress stores the inputs needed to resume a partially completed iteration.
 type Progress struct {
+	Pause                                *ImplementationPause `json:",omitempty"`
 	Assessment, Implementation, Reviewer *runtime.Result
 	ReviewHash, Blocker                  string
 	Before                               []int
 	Iteration                            int
 	ReviewAttempt                        int `json:",omitempty"`
 	Diagnostic                           string
+}
+
+// ImplementationPause binds a pending decision to the retained workspace.
+type ImplementationPause struct {
+	Fingerprint, Inputs string
 }
 
 type Report struct {

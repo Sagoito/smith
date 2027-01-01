@@ -90,17 +90,21 @@ func (r *run) advance(parent context.Context, start time.Time, story Story, answ
 	}
 	if err == nil {
 		if answer != "" {
-			r.Progress = session.Progress{}
-			r.Clarifications[len(r.Clarifications)-1].Answer = answer
-			r.Outcome = "running"
-			r.Reason = ""
-			r.NextAction = ""
+			if r.Progress.Pause != nil {
+				// Validate the retained candidate before consuming this answer.
+				r.answer = answer
+				r.NextAction = ""
+			} else {
+				r.Progress = session.Progress{}
+				r.accept(answer)
+			}
 		}
 		err = r.prepare(ctx)
+		if err == nil && r.Progress.Pause == nil {
+			err = r.Save()
+		}
 		if err == nil {
-			if err = r.Save(); err == nil {
-				err = r.perform(ctx, story)
-			}
+			err = r.perform(ctx, story)
 		}
 	}
 	r.ActiveElapsed += time.Since(start)
@@ -261,7 +265,7 @@ func (r *run) perform(ctx context.Context, s Story) error {
 	if err := r.verifyBase(ctx); err != nil {
 		return err
 	}
-	return r.implement(ctx, s, raw, res.Verification)
+	return r.implement(ctx, s, res.Verification)
 }
 
 func (r *run) clean(ctx context.Context) error {

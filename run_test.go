@@ -82,7 +82,7 @@ func TestRun(t *testing.T) {
 		{"docs", "assess misleading-test approve", 1, "needs_review"},
 		{"docs", "assess build-test approve", 1, "needs_review"},
 		{"docs", "assess mixed-tests approve", 1, "needs_review"},
-		{"docs", "assess late-question", 1, "needs_review"},
+		{"docs", "assess late-question", 3, "needs_clarification"},
 		{"docs", "assess change-guidance approve", 1, "needs_review"},
 		{"docs", "assess weak approve", 1, "needs_review"},
 		{"docs", "assess change-config", 1, "needs_review"},

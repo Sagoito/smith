@@ -311,6 +311,30 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatalf("recovered policy edit got %s, %q, %d model calls, %d checks and %d cycles", blocked.Outcome, blocked.Reason, len(blocked.Attempts), len(blocked.Checks), len(blocked.Delivery.Cycles))
 	}
 
+	question, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	question.Candidate = filepath.Join(question.Dir(), "candidate")
+	command("worktree", "add", "--detach", question.Candidate, question.BaseCommit)
+	write(filepath.Join(question.Candidate, "README.md"), "partial")
+	question.LastStage = "implementation"
+	question.Baseline = pendingEdit.Baseline
+	question.Progress = pendingEdit.Progress
+	question.Progress.Implementation = &runtime.Result{Decision: "clarify", Question: "Which format?"}
+	if err := question.Save(); err != nil {
+		t.Fatal(err)
+	}
+	start(question.ID)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	question, err = session.Show(question.ID)
+	if err != nil || question.Outcome != "needs_review" || !strings.Contains(question.Reason, "Which format?") ||
+		len(question.Clarifications) != 0 || len(question.Attempts) != 0 || len(question.Checks) != 0 || len(question.Delivery.Cycles) != 0 {
+		t.Fatalf("unattended clarification got %+v, %v, want human review without dispatch", question, err)
+	}
+
 	stale, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
 	if err != nil {
 		t.Fatal(err)

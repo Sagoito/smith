@@ -164,8 +164,10 @@ The [bundled workflow](https://github.com/github/spec-kit/blob/v1.5.1/workflows/
 The [CLI](../specs/002-clarify-resume/contracts/cli.md) stores the original
 story and decisions in the private run report. Both terminal input and
 explicit answers use the same resume operation. Under an exclusive directory
-lock Smith checks the pending question and Git baseline, then saves the answer
-and running attempt together before reassessing read-only. An interrupted
+lock Smith checks the pending question and Git baseline. Assessment answers
+trigger reassessment. For an [implementation question](../specs/022-implementation-pause/contracts/resume.md),
+Smith checks the retained patch, index and trusted inputs, then saves the
+answer and running attempt together before continuing the edits. An interrupted
 active attempt requires manual inspection. The implementation and retries
 receive all confirmed decisions. Verification still uses the original criteria.
 See the [design decisions](../specs/002-clarify-resume/research.md).
