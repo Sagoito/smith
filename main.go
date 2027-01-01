@@ -31,6 +31,12 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 	if len(args) == 1 && args[0] == "init" {
 		return initConfig(out)
 	}
+	if len(args) == 2 && args[0] == "version" && args[1] == "--short" {
+		if _, err := fmt.Fprintln(out, version); err != nil {
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 1 && args[0] == "version" {
 		if _, err := fmt.Fprintf(out, "smith %s (%s)\n", version, commit); err != nil {
 			return 1
@@ -55,7 +61,7 @@ func run(args []string, out io.Writer, lookup func(string) (string, error)) int 
 		}
 		return status
 	}
-	if _, err := fmt.Fprintln(out, "Usage: smith version | smith doctor | smith init | smith run <story.md|issue-url> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
+	if _, err := fmt.Fprintln(out, "Usage: smith version [--short] | smith doctor | smith init | smith run <story.md|issue-url> [--deliver] [--headless|--interactive]\n       smith show <id> | smith resume <id> [--question N] [--answer TEXT]"); err != nil {
 		return 1
 	}
 	if len(args) == 0 || (len(args) == 1 && (args[0] == "--help" || args[0] == "-h")) {

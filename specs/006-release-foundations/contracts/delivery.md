@@ -6,6 +6,7 @@
 | --- | --- |
 | `smith version` from a local build | Exit 0, stdout `smith dev (unknown)` and a newline |
 | `smith version` from a stable archive | Exit 0, stdout `smith vX.Y.Z (FULL_SHA)` and a newline |
+| `smith version --short` | Exit 0, stdout `dev` for a local build or the injected version for a release build, followed by a newline |
 | `smith version extra` | Usage and exit 2 |
 | `smith -h` and `smith --help` | Exit 0, include `smith version` |
 
