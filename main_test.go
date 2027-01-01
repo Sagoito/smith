@@ -65,6 +65,22 @@ func TestVersion(t *testing.T) {
 	}
 }
 
+func TestVersionShort(t *testing.T) {
+	for _, tt := range []struct {
+		want    string
+		ldflags string
+	}{
+		{"dev\n", ""},
+		{"v0.1.0\n", "-X main.version=v0.1.0 -X main.commit=abc1234"},
+	} {
+		bin := t.TempDir() + "/smith"
+		command(t, ".", "go", "build", "-ldflags", tt.ldflags, "-o", bin, ".")
+		if got := command(t, t.TempDir(), bin, "version", "--short"); got != tt.want {
+			t.Errorf("version --short = %q, want %q", got, tt.want)
+		}
+	}
+}
+
 func TestLinkedVersion(t *testing.T) {
 	const revision = "cd1d78987cb333b0204fa07ae38dc40a04c59afb"
 	bin := t.TempDir() + "/smith"

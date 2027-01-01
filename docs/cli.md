@@ -14,6 +14,8 @@ go build -ldflags '-X main.version=v0.1.0 -X main.commit=abc1234' -o smith .
 ```
 
 This prints `smith v0.1.0 (abc1234)` without starting a run or contacting a service.
+For scripts, `smith version --short` prints only the version followed by a
+newline. The build above prints `v0.1.0` and a plain local build prints `dev`.
 
 ## Initialize a repository
 
