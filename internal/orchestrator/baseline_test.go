@@ -110,7 +110,7 @@ exec "$@"
 			t.Error(err)
 		}
 	})
-	_, err = r.Sandbox.Provision(t.Context(), t.TempDir(), base)
+	_, err = r.Sandbox.Provision(t.Context(), t.TempDir(), base, false)
 	if err != nil {
 		t.Fatal(err)
 	}

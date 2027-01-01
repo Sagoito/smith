@@ -53,6 +53,7 @@ exec "` + realGit + `" "$@"`
 		cycles               int
 	}{
 		{"pause", "units answered docs approve", "completed", 1},
+		{"repair-pause", "assess docs approve late-question finish-partial approve", "completed", 2},
 		{"local", "assess docs approve", "completed", 0},
 		{"issue-local", "assess docs approve", "completed", 0},
 		{"issue-pause", "units answered docs approve", "completed", 1},
@@ -248,6 +249,15 @@ func TestOld(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.mode == "repair-pause" {
+				if r.Outcome != "needs_clarification" || r.Delivery.Number != 7 || len(r.Delivery.Cycles) != 1 || r.Delivery.Cycles[0].Result != "failure" {
+					t.Fatalf("Start with %q got %s, delivery %+v, want a paused repair after one failed cycle", tc.steps, r.Outcome, r.Delivery)
+				}
+				r, err = localEngine().Resume(ctx, r.ID, 1, "milliseconds")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.mode == "pause" || tc.mode == "issue-pause" {
 				if r.Outcome != "needs_clarification" || r.Baseline != nil || r.Delivery == nil || len(r.Delivery.Cycles) != 0 {
 					t.Fatal("lost paused delivery")
@@ -441,6 +451,9 @@ func TestOld(t *testing.T) {
 			}
 			if tc.mode == "repair" && (len(r.Attempts) != 5 || r.Evidence[0].CheckID != "2-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
 				t.Fatal("missing fresh review or evidence")
+			}
+			if tc.mode == "repair-pause" && (len(r.Attempts) != 6 || r.Evidence[0].CheckID != "3-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
+				t.Fatalf("Resume after CI failure got %+v, want six calls, third attempt evidence and two distinct revisions", r)
 			}
 			if tc.mode == "repair" || tc.mode == "configured-redacted" {
 				events, err := session.GetEvents(r.ID, 0, 1000)

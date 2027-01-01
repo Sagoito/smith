@@ -17,8 +17,9 @@ and how to reproduce the result.
 
 Choose reasonable defaults for reversible decisions within scope. If a
 new decision would change scope or a public contract, return `clarify` with
-a focused question and stop. Never block on input. The operator can review
-the retained work and start a new run with the decision.
+a focused question and stop. Never block on input. On local resume, inspect
+the retained edits and apply the confirmed decision to the original task.
+For unattended work, the operator can inspect the edits and start a new run.
 
 Run relevant checks in the sandbox. Return `actionable` with the commands,
 results and remaining gaps per criterion in `verification`. Record

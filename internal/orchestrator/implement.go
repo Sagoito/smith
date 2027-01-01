@@ -10,9 +10,10 @@ import (
 
 	"smith/agents"
 	"smith/internal/runtime"
+	"smith/internal/session"
 )
 
-func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
+func (r *run) implement(ctx context.Context, s Story, probe string) error {
 	plan, err := json.Marshal(r.Progress.Assessment.Plan)
 	if err != nil {
 		return err
@@ -20,11 +21,11 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 	if err := r.Record("intent", "provision"); err != nil {
 		return err
 	}
-	candidate, err := r.Sandbox.Provision(ctx, r.Dir(), r.BaseCommit)
-	r.Candidate = candidate
+	candidate, err := r.Sandbox.Provision(ctx, r.Dir(), r.BaseCommit, r.Progress.Pause != nil)
 	if err != nil {
 		return err
 	}
+	r.Candidate = candidate
 	r.provisioned = true
 	p := &r.Progress
 	r.probeName = probe
@@ -59,18 +60,14 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		}
 		p.Iteration = 1
 	} else {
-		paths, hash, err := r.Sandbox.Diff(ctx)
-		if err != nil {
+		hash, err := r.inspectPartial(ctx)
+		if err != nil || r.Outcome == "needs_review" {
 			return err
-		}
-		r.ChangedPaths = paths
-		if r.blockPolicy(hash) {
-			return nil
 		}
 		if len(p.Before) != len(s.Criteria) {
 			return fmt.Errorf("invalid assertion checkpoint")
 		}
-		if p.Iteration < 1 || p.Iteration > 4 {
+		if p.Iteration < 1 || p.Iteration > session.MaxImplementations {
 			return fmt.Errorf("invalid implementation attempt, inspect the saved correction budget")
 		}
 		if r.LastStage == "review" && p.Reviewer != nil && (!r.currentReview(p.Iteration, hash) || !r.Sandbox.Intact()) {
@@ -87,15 +84,19 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			if _, err := r.draft(ctx, c.Commit); err != nil {
 				return err
 			}
-			p.Diagnostic, err = r.cycle(ctx, c, "", p.Iteration < 4)
+			p.Diagnostic, err = r.cycle(ctx, c, "", p.Iteration < session.MaxImplementations)
 			if err != nil || p.Diagnostic == "" {
 				return err
 			}
 			p.Iteration++
 			p.Implementation = nil
 		}
-		// A crash cannot grant a new implementation attempt.
-		if r.LastStage == "implementation" && p.Implementation == nil {
+		if p.Pause != nil {
+			if err := r.continueImplementation(ctx, hash); err != nil {
+				return err
+			}
+		} else if r.LastStage == "implementation" && p.Implementation == nil {
+			// A crash cannot grant a new implementation attempt.
 			p.Iteration++
 			p.Diagnostic = "Interrupted implementation. Inspect the retained edits and finish the original task."
 		}
@@ -105,7 +106,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		checks[i] = bind(c)
 		checks[i].before = p.Before[i]
 	}
-	for ; p.Iteration <= 4; p.Iteration++ {
+	for ; p.Iteration <= session.MaxImplementations; p.Iteration++ {
 		n := p.Iteration
 		r.Outcome, r.Reason = "running", ""
 		r.Review = nil
@@ -125,20 +126,13 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				r.Checks = r.Checks[:len(r.Checks)-1]
 			}
 		} else {
-			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(raw, string(plan), p.Diagnostic))
+			res, err = r.call(ctx, "implementation", r.Models.Implement, "workspace-write", agents.Implement(r.resolvedStory(), string(plan), p.Diagnostic))
 		}
 		if err != nil {
 			return err
 		}
 		if res.Decision == "clarify" && strings.TrimSpace(res.Question) != "" {
-			paths, _, err := r.Sandbox.Diff(ctx)
-			if err != nil {
-				return err
-			}
-			r.ChangedPaths = paths
-			r.review("implementation needs a decision: " + bounded(res.Question))
-			r.NextAction = "Inspect the retained work and start a new run with the decision."
-			return nil
+			return r.implementationQuestion(ctx, res)
 		}
 		if res.Decision != "actionable" {
 			return fmt.Errorf("implementation stopped: %s", res.Reason)
@@ -164,7 +158,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 				r.NextAction = "Inspect the retained candidate and private evidence before a new delivery."
 				return nil
 			}
-			p.Diagnostic, err = r.deliver(ctx, n < 4 && complete)
+			p.Diagnostic, err = r.deliver(ctx, n < session.MaxImplementations && complete)
 			if err != nil || p.Diagnostic == "" {
 				return err
 			}
@@ -174,7 +168,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		if _, ok := err.(defect); !ok {
 			return err
 		}
-		if n == 4 {
+		if n == session.MaxImplementations {
 			r.NextAction = "Inspect the last failed check and retained edits before starting a new run."
 			return fmt.Errorf("three corrections exhausted: %w", err)
 		}
@@ -185,4 +179,61 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		}
 	}
 	return fmt.Errorf("exhausted corrections")
+}
+
+// inspectPartial records the diff and sets needs_review for policy changes.
+// Callers must check the outcome before continuing with the fingerprint.
+func (r *run) inspectPartial(ctx context.Context) (string, error) {
+	paths, hash, err := r.Sandbox.Diff(ctx)
+	if err != nil {
+		return "", err
+	}
+	r.ChangedPaths = paths
+	r.blockPolicy(hash)
+	return hash, nil
+}
+
+func (r *run) implementationQuestion(ctx context.Context, res runtime.Result) error {
+	hash, err := r.inspectPartial(ctx)
+	if err != nil || r.Outcome == "needs_review" {
+		return err
+	}
+	if r.Unattended || r.Progress.Iteration == session.MaxImplementations {
+		r.review("implementation needs a decision: " + bounded(res.Question))
+		r.NextAction = "Inspect the retained work and start a new run with the decision."
+		return nil
+	}
+	head, err := r.Sandbox.Resolve(ctx, "HEAD")
+	if err != nil || head != r.BaseCommit {
+		return fmt.Errorf("candidate base changed, inspect the worktree")
+	}
+	inputs, err := r.Sandbox.PauseInputs(ctx)
+	if err != nil {
+		return err
+	}
+	if err := r.pause(res.Question, res.Reason); err != nil {
+		return err
+	}
+	if r.Outcome == "needs_clarification" {
+		r.Progress.Pause = &session.ImplementationPause{Fingerprint: hash, Inputs: inputs}
+	}
+	return nil
+}
+
+func (r *run) continueImplementation(ctx context.Context, hash string) error {
+	p := &r.Progress
+	if hash != p.Pause.Fingerprint {
+		return fmt.Errorf("retained candidate changed, inspect the worktree")
+	}
+	inputs, err := r.Sandbox.PauseInputs(ctx)
+	if err != nil {
+		return err
+	}
+	if inputs != p.Pause.Inputs {
+		return fmt.Errorf("candidate index or trusted inputs changed, inspect the run")
+	}
+	r.accept(r.answer)
+	p.Pause, p.Implementation = nil, nil
+	p.Iteration++
+	return nil
 }

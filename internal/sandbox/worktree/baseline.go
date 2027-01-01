@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"smith/internal/process"
@@ -98,4 +100,28 @@ func (b baseline) intact() bool {
 		}
 	}
 	return true
+}
+
+// PauseInputs binds the index and verification inputs across preparation.
+// The temporary tool directory changes between processes.
+func (d *Driver) PauseInputs(ctx context.Context) (string, error) {
+	if !d.Intact() {
+		return "", fmt.Errorf("trusted verification inputs changed, inspect the run")
+	}
+	index, err := git(ctx, "ls-files", "-v", "--stage", "-z")
+	if err != nil {
+		return "", err
+	}
+	for row := range strings.SplitSeq(index, "\x00") {
+		if row != "" && !strings.HasPrefix(row, "H ") {
+			return "", fmt.Errorf("unsupported candidate index entry, inspect the worktree")
+		}
+	}
+	h := sha256.New()
+	// hash.Hash.Write never returns an error.
+	_, _ = fmt.Fprintf(h, "%q%q", index, d.trusted.goRoot)
+	for _, path := range slices.Sorted(maps.Keys(d.trusted.hashes)) {
+		_, _ = fmt.Fprintf(h, "%q%x", filepath.Base(path), d.trusted.hashes[path])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }

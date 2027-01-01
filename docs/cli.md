@@ -187,11 +187,19 @@ number for follow-ups. Smith stops for review on a repeated question or
 after three answers if another decision is needed. Time spent waiting for an answer
 does not count toward the active time limit.
 
-Return to the same clean checkout, branch and commit. Smith reuses the saved
-story and model assignments even if the source file or environment changes.
-CLI resume handles saved clarifications only. See [daemon recovery](smithd.md#run-smithd)
-and the
-[M2 rehearsal](../specs/002-clarify-resume/quickstart.md).
+Return to the same clean checkout, branch and commit with the original
+binary. Smith reuses the saved story and models. An assessment answer
+triggers a fresh assessment. If the engineer asks after editing, leave
+the printed candidate untouched. Smith checks the retained worktree and
+verification inputs, then continues with the saved plan and decisions.
+Each engineer call uses one of four attempts. A question on the last
+attempt stops for inspection. After the answer, Smith checks the final
+candidate and requests fresh independent review before publication.
+
+If the checkout, candidate or trusted inputs changed, inspect the private
+report and retained edits. For unattended questions, see
+[daemon recovery](smithd.md#run-smithd). See the
+[implementation rehearsal](../specs/022-implementation-pause/quickstart.md).
 
 ## Inspect a candidate
 

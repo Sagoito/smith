@@ -63,7 +63,7 @@ func (d *Driver) Checkout(ctx context.Context) (string, string, error) {
 	return cwd, branch, nil
 }
 
-func (d *Driver) Provision(ctx context.Context, dir, base string) (string, error) {
+func (d *Driver) Provision(ctx context.Context, dir, base string, retain bool) (string, error) {
 	if d.trusted.dir == "" {
 		tmp, err := os.MkdirTemp(dir, "trusted-")
 		if err != nil {
@@ -101,6 +101,9 @@ func (d *Driver) Provision(ctx context.Context, dir, base string) (string, error
 			return "", fmt.Errorf("candidate must remain detached")
 		}
 		return candidate, nil
+	}
+	if retain {
+		return "", fmt.Errorf("missing retained candidate, inspect the run")
 	}
 	if _, err := git(ctx, "worktree", "add", "--detach", candidate, base); err != nil {
 		return "", fmt.Errorf("create candidate: %w", err)

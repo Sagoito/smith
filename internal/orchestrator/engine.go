@@ -28,5 +28,6 @@ type run struct {
 	baseline       [][]string
 	verifyCommands [][]string
 	provisioned    bool
+	answer         string
 	*session.Report
 }
