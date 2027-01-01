@@ -104,6 +104,9 @@ exec "` + realGit + `" "$@"`
 		{"configured-skipped", "assess skip-test", "failed", 0},
 		{"configured-unknown", "assess docs", "failed", 0},
 		{"configured-repair", "assess wrong retry approve", "completed", 1},
+		{"configured-redacted", "assess wrong retry approve", "completed", 1},
+		{"configured-repeat", "assess wrong wrong wrong wrong", "failed", 0},
+		{"configured-stale-pass", "assess wrong retry", "failed", 0},
 		{"configured-ignored", "assess ignored", "failed", 0},
 		{"visibilityChange", "assess docs approve", "failed", 1},
 		{"stale", "assess docs approve", "failed", 1},
@@ -175,6 +178,12 @@ exec "` + realGit + `" "$@"`
 				}
 				if tc.mode == "configured-failure" {
 					write("Makefile", "test:\n\t@echo 'proxy unavailable' >&2\n\t@exit 1\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-redacted" {
+					write("Makefile", "test:\n\t@grep -q 'Install Go first' README.md || { echo 'README.md:1: Installation guidance not found token=PRIVATE_CREDENTIAL'; exit 1; }\nverify:\n\t@true\n")
+				}
+				if tc.mode == "configured-stale-pass" {
+					write("Makefile", "test:\n\t@grep -qx 'unrelated' README.md || { echo 'proxy unavailable'; exit 1; }\nverify:\n\t@grep -qx 'original' README.md || { echo 'README.md:1: Missing installation guidance'; exit 1; }\n")
 				}
 				if tc.mode == "configured-final" {
 					write("Makefile", "test:\n\t@true\nverify:\n\t@grep -qx 'original' README.md || { echo 'permission denied'; exit 1; }\n")
@@ -433,11 +442,48 @@ func TestOld(t *testing.T) {
 			if tc.mode == "repair" && (len(r.Attempts) != 5 || r.Evidence[0].CheckID != "2-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
 				t.Fatal("missing fresh review or evidence")
 			}
+			if tc.mode == "repair" || tc.mode == "configured-redacted" {
+				events, err := session.GetEvents(r.ID, 0, 1000)
+				if err != nil {
+					t.Fatal(err)
+				}
+				redacted := false
+				for _, event := range events {
+					if strings.Contains(string(event.Payload), "PRIVATE_CREDENTIAL") {
+						t.Fatalf("credential reached event %d", event.Seq)
+					}
+					if (event.Kind == "correction" || event.Kind == "output") && strings.Contains(string(event.Payload), "[redacted]") {
+						redacted = true
+					}
+				}
+				if !redacted {
+					t.Fatal("missing redacted failure in the journal")
+				}
+			}
 			if strings.HasPrefix(tc.mode, "configured") {
 				if len(r.Checks) == 0 || r.Checks[0].Command != "make test" {
 					t.Fatalf("first configured command missing: %+v", r.Checks)
 				}
 				if tc.outcome == "failed" {
+					if tc.mode == "configured-repeat" {
+						if len(r.Attempts) != 5 || len(r.Checks) != 4 || r.Review != nil || r.Progress.Iteration != 4 {
+							t.Fatalf("got %+v and %+v, want four failed checks and no review", r.Attempts, r.Checks)
+						}
+						for i, check := range r.Checks {
+							if check.Attempt != i+1 || check.Exit == 0 {
+								t.Fatalf("check %+v, want failed attempt %d", check, i+1)
+							}
+						}
+						return
+					}
+					if tc.mode == "configured-stale-pass" {
+						fresh := len(r.Checks) == 3 && r.Checks[0].Exit == 0 && r.Checks[1].Exit != 0 && r.Checks[2].Exit != 0 &&
+							r.Checks[2].Command == "make test" && r.Checks[2].Fingerprint != r.Checks[0].Fingerprint
+						if !fresh || r.Review != nil || len(r.Attempts) != 3 || !strings.Contains(r.Reason, "service unavailable") || r.NextAction == "" {
+							t.Fatalf("got %+v, want a fresh failed test after repair and no additional model call", r)
+						}
+						return
+					}
 					want := 1
 					if tc.mode == "configured-final" {
 						want = 2
@@ -452,7 +498,7 @@ func TestOld(t *testing.T) {
 				if err != nil || !strings.Contains(string(body), "Local `make test` and `make verify` passed") {
 					t.Fatal("receipt omitted a configured command")
 				}
-				if tc.mode == "configured-repair" {
+				if tc.mode == "configured-repair" || tc.mode == "configured-redacted" {
 					first = 1
 					if len(r.Checks) < 2 || r.Checks[0].Exit == 0 || r.Checks[0].Fingerprint == r.Checks[1].Fingerprint {
 						t.Fatalf("repair reused stale verification: %+v", r.Checks)
@@ -495,9 +541,13 @@ func TestClassify(t *testing.T) {
 		log, want string
 		stop      bool
 	}{
-		{"verify\tmake verify\t2026-01-02T03:04:05.123Z ./main.go:1:2: undefined: name", "main.go:1:2: undefined: name", false},
+		{"verify\tmake verify\t2026-01-02T03:04:05.123Z ./main.go:1:2: undefined: name", "make verify failed: main.go:1:2: undefined: name", false},
+		{"quality\tRun make quality\tmain.go:1:2: bad name", "make quality failed: main.go:1:2: bad name", false},
+		{"quality\tRun make quality\tmain.go:1:2: bad\tname", "make quality failed: main.go:1:2: bad\tname", false},
+		{"main.go:1:2: password=\"abc\tmain.go:2:3: PRIVATE_CREDENTIAL\"", "main.go:1:2: [redacted]", false},
 		{"other.go:1:2: undefined: name", "", true},
 		{"main.go:1:2: token=private", "main.go:1:2: [redacted]", false},
+		{"main.go:1:2: error\nproxy unavailable", "", true},
 		{"TLS handshake timeout", "", false},
 		{"TLS handshake timeout\nmain.go:2: error", "", true},
 		{"TLS handshake timeout\nother.go:1:2: syntax error", "", true},

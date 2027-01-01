@@ -42,6 +42,7 @@ func TestCoverage(t *testing.T) {
 	r.Delivery = &session.Delivery{}
 	r.Review = &session.Review{Decision: "approve", Fingerprint: hash}
 	r.Progress.ReviewHash = hash
+	r.Progress.ReviewAttempt = 1
 	r.Progress.Reviewer = &runtime.Result{Decision: "approve", Claims: []runtime.Claim{claim}}
 	rows, err := r.coverage([]string{text}, 1, hash, nil)
 	if err != nil || len(rows) != 1 || rows[0].Outcome != "missing" {
@@ -97,6 +98,11 @@ func TestCoverage(t *testing.T) {
 		t.Error("accepted a stale check on recovery")
 	}
 	r.Checks[1].Fingerprint = hash
+	r.Progress.ReviewAttempt = 2
+	if _, err := r.publication(1, hash); err == nil {
+		t.Error("accepted a review from another iteration of the same candidate")
+	}
+	r.Progress.ReviewAttempt = 1
 	for _, criterion := range []string{"Add a Go regression test.", "smith show reports the active duration."} {
 		r.Evidence[0].Criterion = criterion
 		if got, err := r.coverage([]string{criterion}, 1, hash, []runtime.Claim{claim}); err == nil {

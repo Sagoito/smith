@@ -5,7 +5,8 @@ echo "$*" >> "$HOME/requests"
 if [ "$1" = run ]; then
   case "$mode" in
     rerun|exhausted) echo 'TLS handshake timeout' ;;
-    repair|reject|budget) echo 'README.md:4:2: missing example' ;;
+    repair) printf 'quality\tmake quality\tREADME.md:4:2: missing example password="PRIVATE_CREDENTIAL value"\n' ;;
+    reject|budget) echo 'README.md:4:2: missing example' ;;
     draft-repair-gap) echo 'main.go:4:2: missing example' ;;
     *) echo 'unrelated.go:1:2: syntax error' ;;
   esac

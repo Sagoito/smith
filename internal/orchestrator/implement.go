@@ -70,6 +70,12 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 		if len(p.Before) != len(s.Criteria) {
 			return fmt.Errorf("invalid assertion checkpoint")
 		}
+		if p.Iteration < 1 || p.Iteration > 4 {
+			return fmt.Errorf("invalid implementation attempt, inspect the saved correction budget")
+		}
+		if r.LastStage == "review" && p.Reviewer != nil && (!r.currentReview(p.Iteration, hash) || !r.Sandbox.Intact()) {
+			return fmt.Errorf("stale independent review, inspect the retained candidate")
+		}
 		if r.LastStage == "delivery" && r.Delivery != nil && len(r.Delivery.Cycles) > 0 {
 			if r.Review == nil || r.Review.Fingerprint != hash {
 				return fmt.Errorf("retained candidate changed during delivery")
@@ -109,6 +115,7 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			r.Coverage = nil
 			r.Regression = nil
 			p.Reviewer = nil
+			p.ReviewHash, p.Blocker, p.ReviewAttempt = "", "", 0
 		}
 		var res runtime.Result
 		if p.Implementation != nil {
@@ -164,11 +171,15 @@ func (r *run) implement(ctx context.Context, s Story, raw, probe string) error {
 			p.Implementation = nil
 			continue
 		}
-		if _, ok := err.(defect); !ok || n == 4 {
+		if _, ok := err.(defect); !ok {
 			return err
 		}
+		if n == 4 {
+			r.NextAction = "Inspect the last failed check and retained edits before starting a new run."
+			return fmt.Errorf("three corrections exhausted: %w", err)
+		}
 		p.Implementation = nil
-		p.Diagnostic = bounded(err.Error())
+		p.Diagnostic = bounded(redact(err.Error()))
 		if err := r.Record("correction", p.Diagnostic); err != nil {
 			return err
 		}

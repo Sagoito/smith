@@ -8,8 +8,17 @@ import (
 	"strings"
 	"time"
 
+	"smith/internal/sandbox"
 	"smith/internal/session"
 )
+
+func combinedOutput(result sandbox.Output) string {
+	out := string(result.Stdout)
+	if len(result.Stderr) > 0 && out != "" && !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+	return out + string(result.Stderr)
+}
 
 func (r *run) check(ctx context.Context, scratch string, n int, hash, label, name string, args ...string) (session.Check, error) {
 	c := session.Check{ID: fmt.Sprintf("%d-%s", n, label), Attempt: n, Command: strings.Join(append([]string{name}, args...), " "), Fingerprint: hash}
@@ -19,21 +28,42 @@ func (r *run) check(ctx context.Context, scratch string, n int, hash, label, nam
 	result, err := r.Sandbox.Execute(ctx, scratch, name, args...)
 	if err != nil {
 		c.Exit = -1
-		c.Diagnostic = bounded(err.Error())
+		c.Diagnostic = "runner or sandbox failure, inspect the verification environment"
 		if logErr := r.Record("output", c); logErr != nil {
 			return c, logErr
 		}
-		return c, err
+		return c, fmt.Errorf("%s: %s", c.Command, c.Diagnostic)
 	}
 	c.Exit = result.Exit
-	out := result.Stdout
+	out := combinedOutput(result)
 	// Probe mismatches reserve stdout for the failure observation.
-	if label != "probe" || c.Exit != probeMismatch {
-		out = append(out, result.Stderr...)
+	if label == "probe" && c.Exit == probeMismatch {
+		out = string(result.Stdout)
 	}
-	c.Diagnostic = bounded(string(out))
+	if c.Exit != 0 {
+		if cause := infrastructureFailure(combinedOutput(result)); cause != "" {
+			c.Diagnostic = cause
+			err = fmt.Errorf("%s failed: %s", c.Command, cause)
+		} else {
+			c.Diagnostic = diagnostic(out)
+			failure, classifyErr := classify(out, r.ChangedPaths)
+			if classifyErr == nil && failure != "" {
+				c.Diagnostic = failure
+			} else if name == "go" && n > 0 {
+				err = fmt.Errorf("%s failed outside the changed files or without a location, inspect the build", c.Command)
+			}
+		}
+	} else if private.MatchString(out) {
+		// Redacted text must never satisfy a literal or probe assertion.
+		c.Diagnostic = "…redacted output"
+	} else {
+		c.Diagnostic = bounded(out)
+	}
 	r.Checks = append(r.Checks, c)
-	return c, r.Record("output", c)
+	if logErr := r.Record("output", c); logErr != nil {
+		return c, logErr
+	}
+	return c, err
 }
 
 func (r *run) verifyConfigured(ctx context.Context, attempt int, hash string) error {
@@ -75,8 +105,8 @@ func (r *run) runCandidateCommand(ctx context.Context, c *session.Check, command
 		return fmt.Errorf("%s: %s", label, c.Diagnostic)
 	}
 	c.Exit = result.Exit
-	detail := string(result.Stdout) + string(result.Stderr)
-	c.Diagnostic = bounded(private.ReplaceAllString(detail, "[redacted]"))
+	detail := combinedOutput(result)
+	c.Diagnostic = bounded(redact(detail))
 	if c.Exit == 0 {
 		return nil
 	}
@@ -87,11 +117,12 @@ func (r *run) runCandidateCommand(ctx context.Context, c *session.Check, command
 		return fmt.Errorf("%s: %s", label, cause)
 	}
 	// A correction requires a diagnostic tied to a changed path.
-	diagnostic, err := classify(detail, r.ChangedPaths)
-	if err != nil || diagnostic == "" {
+	failure, err := classify(detail, r.ChangedPaths)
+	if err != nil || failure == "" {
 		return fmt.Errorf("%s: failure could not be attributed to the candidate, inspect the runner and checks", label)
 	}
-	return checkFailure(label, diagnostic)
+	c.Diagnostic = failure
+	return checkFailure(label, failure)
 }
 
 // requireChecks enforces the ordered, successful checks for this exact
@@ -251,7 +282,7 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 					return err
 				}
 				if build.Exit != 0 {
-					return checkFailure("build", build.Diagnostic)
+					return checkFailure(build.Command, build.Diagnostic)
 				}
 				for _, flag := range []string{"-h", "--help"} {
 					c, err := r.check(ctx, scratch, n, hash, flag, bin, flag)
@@ -326,7 +357,12 @@ func (r *run) checkCandidate(ctx context.Context, s Story, checks []assertion, n
 	}
 	for _, e := range r.Evidence {
 		if e.Outcome == "failed" && r.Outcome != "needs_review" {
-			return checkFailure(e.Criterion, e.Observed)
+			check := e.Reference
+			if e.Kind == "file" {
+				check = "read " + e.Reference
+				return checkFailure(check, e.Observed+" for "+e.CriterionID+" ("+e.Criterion+")")
+			}
+			return checkFailure(check, e.Observed)
 		}
 	}
 	if observe {

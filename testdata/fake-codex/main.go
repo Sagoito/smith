@@ -95,6 +95,9 @@ func main() {
 		panic("unexpected call")
 	}
 	step := steps[n]
+	if strings.Contains(string(b), "PRIVATE_CREDENTIAL") {
+		panic("credential reached model prompt")
+	}
 	_, base, assessment := strings.Cut(string(b), "## Pinned base\n")
 	if assessment {
 		base, _, _ = strings.Cut(base, "\n")
@@ -332,9 +335,14 @@ func TestInstall(t *testing.T) {
 		return
 	case "docs", "retry", "weak", "sleep", "denied":
 		result["summary"] = "PRIVATE_WORKER_SUMMARY"
-		if step == "retry" && (!strings.Contains(string(b), "Host check failed") ||
-			!strings.Contains(string(b), "verify[1] make verify failed: README.md:1: Missing installation guidance") && !strings.Contains(string(b), "verify[1] make test failed: README.md:1: Installation guidance not found")) {
-			panic("missing feedback")
+		if step == "retry" {
+			feedback := string(b)
+			location := strings.Contains(feedback, "verify[1] make verify failed: README.md:1: Missing installation guidance") ||
+				strings.Contains(feedback, "verify[2] make verify failed: README.md:1: Missing installation guidance") ||
+				strings.Contains(feedback, "verify[1] make test failed: README.md:1: Installation guidance not found")
+			if !strings.Contains(feedback, "Host check failed") || !location {
+				panic("missing feedback")
+			}
 		}
 		write("README.md", "Install Go first")
 		if step == "weak" {
@@ -356,6 +364,9 @@ func TestInstall(t *testing.T) {
 	case "unrelated":
 		write("README.md", "Example: Install Go first\nLocal formatting note.")
 	case "additional":
+		if strings.Contains(os.Getenv("FAKE_STEPS"), "docs approve additional approve") && !strings.Contains(string(b), "Verify run 8 attempt 1: make quality failed: README.md:4:2: missing example [redacted]") {
+			panic("missing CI command, location or redaction")
+		}
 		write("README.md", "Install Go first, then set up Git.\nExample: Install Go first")
 	case "wrong":
 		write("README.md", "unrelated")

@@ -21,6 +21,11 @@ type reviewInput struct {
 	Blocker     string
 }
 
+func (r *run) currentReview(attempt int, hash string) bool {
+	p := r.Progress
+	return p.Reviewer != nil && p.ReviewHash == hash && p.ReviewAttempt == attempt
+}
+
 // independentReview maps observations to criteria and can veto a candidate.
 func (r *run) independentReview(ctx context.Context, attempt int, hash string) error {
 	if (r.Unattended || slices.Contains(r.ChangedPaths, sandbox.ConfigFile)) && r.blockPolicy(hash) {
@@ -32,7 +37,10 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 			input.Checks = append(input.Checks, check)
 		}
 	}
-	if r.Progress.Reviewer != nil && r.Progress.ReviewHash == hash {
+	if r.Progress.Reviewer != nil {
+		if !r.currentReview(attempt, hash) {
+			return fmt.Errorf("stale independent review, inspect the retained candidate")
+		}
 		input.Blocker = r.Progress.Blocker
 	} else if r.Outcome == "needs_review" {
 		input.Blocker = r.Reason
@@ -40,7 +48,7 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 	if input.Blocker == "" && (len(input.Checks) == 0 || len(input.Evidence) == 0) {
 		return fmt.Errorf("missing candidate checks or evidence")
 	}
-	if input.Blocker == "" {
+	if input.Blocker == "" || !slices.ContainsFunc(r.ChangedPaths, policyFile) {
 		if err := r.requireChecks(attempt, hash); err != nil {
 			return err
 		}
@@ -63,9 +71,9 @@ func (r *run) independentReview(ctx context.Context, attempt int, hash string) e
 			return err
 		}
 	}
-	if r.Progress.Reviewer == nil || r.Progress.ReviewHash != hash {
+	if r.Progress.Reviewer == nil {
+		r.Progress.ReviewAttempt = attempt
 		r.Progress.ReviewHash, r.Progress.Blocker = hash, input.Blocker
-		r.Progress.Reviewer = nil
 		if _, err := r.call(ctx, "review", r.Models.Review, "read-only", prompt); err != nil {
 			return err
 		}

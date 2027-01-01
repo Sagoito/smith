@@ -53,6 +53,7 @@ func TestPublish(t *testing.T) {
 		criterion := `edited contains "` + want + `"`
 		r.Story = "Edit the file.\n## Acceptance criteria\n- " + criterion
 		r.Progress.ReviewHash = r.Review.Fingerprint
+		r.Progress.ReviewAttempt = attempt
 		id := fmt.Sprintf("%d-file-0", attempt)
 		r.Evidence = []session.Evidence{{CriterionID: "AC1", Criterion: criterion, CheckID: id, Kind: "file", Reference: "edited", Expected: want, After: 1, Outcome: "verified"}}
 		r.Checks = append(r.Checks, session.Check{ID: id, Attempt: attempt, Fingerprint: r.Review.Fingerprint, Command: "read edited", Diagnostic: "found " + want})

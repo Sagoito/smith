@@ -331,6 +331,50 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatalf("stale plan got %+v, %v, want a stop before model, edits or writes", stale, err)
 	}
 
+	// A recovered review cannot lend a pass or verdict to another attempt.
+	for _, mode := range []string{"old-review", "old-pass", "changed-contents", "exhausted"} {
+		job, err := engine().Queue(ctx, root, orchestrator.Request{Repo: session.Repository, Prompt: "update docs"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		job.Candidate = filepath.Join(job.Dir(), "candidate")
+		command("worktree", "add", "--detach", job.Candidate, job.BaseCommit)
+		write(filepath.Join(job.Candidate, "README.md"), "Install Go first")
+		job.Story, job.Brief = r.Story, r.Brief
+		job.LastStage = "review"
+		job.Baseline = r.Baseline
+		job.Progress = r.Progress
+		job.Checks = append([]session.Check(nil), r.Checks...)
+		job.Evidence = r.Evidence
+		job.Coverage = r.Coverage
+		job.Attempts = append([]session.Attempt(nil), r.Attempts...)
+		switch mode {
+		case "old-review":
+			job.Progress.ReviewAttempt++
+		case "old-pass":
+			job.Checks[0].Attempt++
+		case "changed-contents":
+			write(filepath.Join(job.Candidate, "README.md"), "changed")
+		case "exhausted":
+			job.LastStage = "implementation"
+			job.Progress.Iteration = 4
+			job.Progress.Implementation = nil
+			job.Progress.Reviewer = nil
+		}
+		if err := job.Save(); err != nil {
+			t.Fatal(err)
+		}
+		start(job.ID)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		recovered, err := session.Show(job.ID)
+		published := command("--git-dir="+remote, "branch", "--list", job.Delivery.Branch) != ""
+		if err != nil || recovered.Outcome != "failed" || len(recovered.Attempts) != len(r.Attempts) || len(recovered.Delivery.Cycles) != 0 || published {
+			t.Fatalf("%s got %+v, %v, want failure without model or publication", mode, recovered, err)
+		}
+	}
+
 	// A failing setup must stop the worker before any model or publication.
 	write("smith.yaml", string(config)+"setup: [[make, tools]]\n")
 	write("Makefile", "tools:\n\t@echo PRIVATE >&2\n\t@exit 1\nverify:\n\t@true\n")
