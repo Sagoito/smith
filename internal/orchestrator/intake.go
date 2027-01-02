@@ -16,7 +16,7 @@ import (
 	"smith/internal/session"
 )
 
-var validIssue = regexp.MustCompile("^https://github[.]com/" + repo + "/issues/([1-9][0-9]{0,17})$")
+var issueNumber = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 var looksLikeURL = regexp.MustCompile(`(?i)^(?:[a-z][a-z0-9+.-]*://|https?:|//github[.]com/)`)
 var reference = regexp.MustCompile(`[[:alnum:]_./-]+[.][[:alnum:]]+\b|\bMakefile\b`)
 
@@ -26,10 +26,22 @@ type Request struct {
 	Prompt   string `json:"prompt"`
 }
 
+func issueID(url, repository string) string {
+	number, ok := strings.CutPrefix(url, "https://github.com/"+repository+"/issues/")
+	if !ok || !issueNumber.MatchString(number) {
+		return ""
+	}
+	return number
+}
+
 // Queue commits intake before returning an ID to the HTTP caller.
 func (e Engine) Queue(ctx context.Context, root string, req Request) (*session.Report, error) {
 	prompt := strings.TrimSpace(req.Prompt)
-	if req.Repo != repo || (req.IssueURL == "") == (prompt == "") || req.IssueURL != "" && !validIssue.MatchString(req.IssueURL) {
+	target, err := e.settings()
+	if err != nil {
+		return nil, err
+	}
+	if req.Repo != target.Repository || (req.IssueURL == "") == (prompt == "") || req.IssueURL != "" && issueID(req.IssueURL, target.Repository) == "" {
 		return nil, session.ErrInput
 	}
 	// Bind the operator's submission to this checkout before the worker starts.
@@ -46,6 +58,7 @@ func (e Engine) Queue(ctx context.Context, root string, req Request) (*session.R
 	r.Workspace = root
 	r.Branch, r.BaseCommit = "main", base
 	r.Unattended = true
+	r.Target = target
 	r.Delivery = &session.Delivery{Branch: "codex/smith-" + r.ID}
 	r.IssueURL = req.IssueURL
 	if prompt != "" {
@@ -119,11 +132,11 @@ func (r *run) intake(ctx context.Context) (Story, error) {
 }
 
 func (r *run) hydrate(ctx context.Context) error {
-	m := validIssue.FindStringSubmatch(r.IssueURL)
-	if m == nil {
+	number := issueID(r.IssueURL, r.Target.Repository)
+	if number == "" {
 		return session.ErrInput
 	}
-	path := repositoryAPI + "/issues/" + m[1]
+	path := r.repositoryAPI() + "/issues/" + number
 	var issue struct {
 		Title, Body string
 		Number      int64
@@ -136,7 +149,7 @@ func (r *run) hydrate(ctx context.Context) error {
 	if issue.Pull != nil || strings.TrimSpace(issue.Title) == "" {
 		return fmt.Errorf("expected a GitHub issue, check the issue number")
 	}
-	if strconv.FormatInt(issue.Number, 10) != m[1] || issue.URL != r.IssueURL {
+	if strconv.FormatInt(issue.Number, 10) != number || issue.URL != r.IssueURL {
 		return fmt.Errorf("GitHub returned a different issue")
 	}
 	if len(issue.Title)+len(issue.Body) > 256<<10 {
@@ -179,7 +192,7 @@ func (r *run) hydrate(ctx context.Context) error {
 			return fmt.Errorf("too many issue file references")
 		}
 		var file struct{ Type, Content, Encoding string }
-		if err := r.api(ctx, "GET", repositoryAPI+"/contents/"+p+"?ref="+r.BaseCommit, nil, &file); err != nil {
+		if err := r.api(ctx, "GET", r.repositoryAPI()+"/contents/"+p+"?ref="+r.BaseCommit, nil, &file); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

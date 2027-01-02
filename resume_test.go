@@ -61,6 +61,8 @@ func put(t *testing.T, p, s string) {
 }
 
 func TestResume(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	base := t.TempDir()
 	bin := filepath.Join(base, "smith")
 	command(t, ".", "go", "build", "-o", bin, ".")
@@ -191,6 +193,30 @@ func TestResume(t *testing.T) {
 		}
 		const issue = "https://github.com/Sagoito/smith/issues/2"
 		f.invoke(t, 3, "ignored\n", "run", "--headless", issue)
+		before := read(t, f.report)
+		calls := read(t, f.log)
+		for _, change := range []string{"repository", "publisher", "login", "origin"} {
+			t.Run(change, func(t *testing.T) {
+				switch change {
+				case "repository":
+					t.Setenv("SMITH_REPOSITORY", "Example-Team/notes")
+					t.Setenv("SMITH_PUBLISHER", "release-bot")
+				case "publisher":
+					t.Setenv("SMITH_PUBLISHER", "someone-else")
+				case "login":
+					marker := filepath.Join(filepath.Dir(f.repo), "switched")
+					put(t, marker, "changed")
+					t.Cleanup(func() { _ = os.Remove(marker) })
+				case "origin":
+					command(t, f.repo, "git", "remote", "add", "origin", "https://github.com/other/project.git")
+					t.Cleanup(func() { command(t, f.repo, "git", "remote", "remove", "origin") })
+				}
+				f.invoke(t, 1, "", "resume", f.id, "--answer", "milliseconds")
+				if !bytes.Equal(before, read(t, f.report)) || !bytes.Equal(calls, read(t, f.log)) {
+					t.Fatalf("resume after %s change consumed the pause or dispatched a model", change)
+				}
+			})
+		}
 		if r := f.load(t); r.IssueURL != issue || r.Delivery != nil || r.Outcome != "needs_clarification" {
 			t.Fatalf("run --headless %s got URL %q, delivery %v, outcome %q, want same URL, nil delivery and needs_clarification", issue, r.IssueURL, r.Delivery, r.Outcome)
 		}

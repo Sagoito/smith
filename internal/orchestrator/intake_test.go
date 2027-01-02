@@ -10,6 +10,8 @@ import (
 )
 
 func TestIssueInputRejectsInvalidURLs(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	for _, input := range []string{
 		"http://github.com/Sagoito/smith/issues/2",
 		"https://github.com/Sagoito/other/issues/2",
@@ -21,14 +23,43 @@ func TestIssueInputRejectsInvalidURLs(t *testing.T) {
 		"https:/github.com/Sagoito/smith/issues/2",
 		"github.com/Sagoito/smith/issues/2",
 	} {
-		r, err := (Engine{}).Start(t.Context(), input, true)
+		r, err := localEngine().Start(t.Context(), input, true)
 		if r != nil || !errors.Is(err, session.ErrInput) || !strings.Contains(err.Error(), "https://github.com/Sagoito/smith/issues/") {
 			t.Errorf("Start(%q) = %v, %v, want invalid input and URL guidance", input, r, err)
 		}
 	}
 }
 
+func TestTargetSettings(t *testing.T) {
+	for _, tc := range []struct {
+		repository, publisher string
+	}{
+		{"owner/repo", ""}, {"owner/../repo", "login"}, {"owner/..", "login"},
+		{"owner/name.git", "login"}, {"owner/repo?x", "login"}, {"owner/repo", "login\n"},
+		{"https://github.com/owner/repo", "login"}, {"owner/repo", "account@host"},
+	} {
+		t.Setenv("SMITH_REPOSITORY", tc.repository)
+		t.Setenv("SMITH_PUBLISHER", tc.publisher)
+		if got, err := localEngine().settings(); got != nil || !errors.Is(err, session.ErrInput) {
+			t.Errorf("settings(%q, %q) = %v, %v, want invalid input", tc.repository, tc.publisher, got, err)
+		}
+	}
+	t.Setenv("SMITH_REPOSITORY", "Example-Team/notes")
+	t.Setenv("SMITH_PUBLISHER", "release-bot")
+	const issue = "https://github.com/Sagoito/smith/issues/2"
+	if got, err := localEngine().Start(t.Context(), issue, true); got != nil || !errors.Is(err, session.ErrInput) {
+		t.Errorf("Start(%q) = %v, %v, want refusal for a different repository", issue, got, err)
+	}
+	for _, req := range []Request{{Repo: session.Repository, Prompt: "update docs"}, {Repo: "Example-Team/notes", IssueURL: issue}} {
+		if got, err := localEngine().Queue(t.Context(), "", req); got != nil || !errors.Is(err, session.ErrInput) {
+			t.Errorf("Queue(%+v) = %v, %v, want refusal before intake", req, got, err)
+		}
+	}
+}
+
 type issueHost struct{ Host }
+
+const repositoryAPI = "repos/Sagoito/smith"
 
 func (issueHost) GitHub(_ context.Context, _ string, args ...string) ([]byte, error) {
 	switch args[5] {
@@ -44,11 +75,11 @@ func (issueHost) GitHub(_ context.Context, _ string, args ...string) ([]byte, er
 
 func TestIssueBrief(t *testing.T) {
 	for _, bad := range []string{"http://github.com/Sagoito/smith/issues/2", "https://github.com/Sagoito/other/issues/2", "https://github.com/Sagoito/smith/issues/2?x"} {
-		if validIssue.MatchString(bad) {
+		if issueID(bad, session.Repository) != "" {
 			t.Fatal(bad)
 		}
 	}
-	r := &run{Engine: Engine{Host: issueHost{}}, Report: &session.Report{IssueURL: "https://github.com/Sagoito/smith/issues/2", BaseCommit: "base", Unattended: true}}
+	r := &run{Engine: Engine{Host: issueHost{}}, Report: &session.Report{Target: &session.Target{Repository: session.Repository}, IssueURL: "https://github.com/Sagoito/smith/issues/2", BaseCommit: "base", Unattended: true}}
 	if err := r.hydrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}

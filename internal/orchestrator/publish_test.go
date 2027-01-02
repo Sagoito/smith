@@ -94,7 +94,10 @@ func TestPublish(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "origin.git")
 	command("init", "-q", "--bare", remote)
 	command("remote", "add", "origin", remote)
-	if err := r.push(t.Context(), "story", sha, ""); err != nil {
+	push := func(sha, previous string) error {
+		return r.Host.Push(t.Context(), session.Repository, filepath.Join(dir, "index"), "refs/heads/story", sha, previous)
+	}
+	if err := push(sha, ""); err != nil {
 		t.Fatal(err)
 	}
 	write("edited", "drift")
@@ -116,10 +119,10 @@ func TestPublish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.push(t.Context(), "story", next, ""); err == nil {
+	if err := push(next, ""); err == nil {
 		t.Fatal("overwrote existing branch")
 	}
-	if err := r.push(t.Context(), "story", next, sha); err != nil {
+	if err := push(next, sha); err != nil {
 		t.Fatal(err)
 	}
 }

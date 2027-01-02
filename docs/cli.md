@@ -117,7 +117,7 @@ clarification history there. Keep reports private.
 
 ## Run a GitHub issue
 
-Use the full issue URL for the trusted Smith repository and sign in with
+Use the full issue URL for the [authorized repository](delivery.md#authorize-a-target) and sign in with
 `gh auth login`. Replace 42 with the intended issue number. The first command
 reads GitHub and keeps the result local. The second authorizes publication
 under the [delivery requirements](delivery.md).

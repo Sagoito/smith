@@ -240,9 +240,10 @@ external queries. Store feature artifacts in Git and local run state outside tra
 ### M4 implementation boundary
 
 `run --deliver` and submissions to the private daemon socket authorize
-publication to the public, non-fork `Sagoito/smith` repository. The daemon
-pins HEAD at submission. Before assessment and before public writes, Smith
-checks both origin URLs, repository identity, visibility and the main SHA.
+publication to the [operator-selected repository](delivery.md#authorize-a-target).
+The daemon pins HEAD and the expected target at submission. Before assessment,
+on resume and before public writes, Smith checks both origin URLs, repository
+and publisher IDs, public non-fork status and the main SHA.
 Issue text and model summaries cannot authorize delivery. Public messages
 use host-generated evidence and omit file paths and model output. A separate
 Git index builds a commit from the same byte stream used for the approved
@@ -253,7 +254,8 @@ push URL rules as validation. A branch lease checks for concurrent updates.
 Each new commit extends the previous revision, and each cycle is recorded
 before the external write.
 
-GitHub CLI uses its stored host login. Verify must pass quality, tests,
+Git pushes use the active GitHub CLI login through its credential helper.
+Verify must pass quality, tests,
 security, build-linux, build-macos, acceptance and the aggregate verify job
 in the same attempt. Smith checks the current draft and CI
 attempt again before requesting review. A dedicated evidence comment

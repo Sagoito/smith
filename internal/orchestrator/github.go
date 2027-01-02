@@ -4,15 +4,31 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"smith/internal/session"
 )
 
-const (
-	repositoryAPI = "repos/" + repo
-	originURL     = "https://github.com/" + repo + ".git"
-)
+var login = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$`)
+var repositoryName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,100}$`)
+
+func (e Engine) settings() (*session.Target, error) {
+	if e.Host == nil {
+		return nil, fmt.Errorf("missing trusted host settings")
+	}
+	repository, publisher := e.Host.Settings()
+	owner, name, ok := strings.Cut(repository, "/")
+	if !ok || !login.MatchString(owner) || !repositoryName.MatchString(name) || name == "." || name == ".." ||
+		strings.HasSuffix(strings.ToLower(name), ".git") || !login.MatchString(publisher) {
+		return nil, fmt.Errorf("%w: check SMITH_REPOSITORY and SMITH_PUBLISHER", session.ErrInput)
+	}
+	return &session.Target{Repository: repository, Publisher: publisher}, nil
+}
+
+func (r *run) repositoryAPI() string {
+	return "repos/" + r.Target.Repository
+}
 
 // api uses the host's gh login. Never copy CLI stderr, headers or raw
 // responses to the run report or an agent prompt.
@@ -38,7 +54,10 @@ func (r *run) api(ctx context.Context, method, path string, body, into any) erro
 	}
 	data, err := r.Host.GitHub(ctx, input, args...)
 	if err != nil {
-		return fmt.Errorf("GitHub %s %s failed, check gh login and permissions: %w", method, path, err)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("GitHub %s %s failed, check gh login and permissions", method, path)
 	}
 	if into != nil && json.Unmarshal(data, into) != nil {
 		return fmt.Errorf("invalid GitHub response for %s", path)
@@ -47,28 +66,66 @@ func (r *run) api(ctx context.Context, method, path string, body, into any) erro
 }
 
 func (r *run) target(ctx context.Context) error {
-	if r.Branch != "main" {
+	return r.checkTarget(ctx, false)
+}
+
+// Only initial intake can bind IDs. Resumes and writes require the saved pair.
+func (r *run) checkTarget(ctx context.Context, initial bool) error {
+	settings, err := r.settings()
+	if err != nil {
+		return err
+	}
+	t := r.Target
+	if t == nil || t.Repository != settings.Repository || t.Publisher != settings.Publisher ||
+		r.IssueURL != "" && issueID(r.IssueURL, t.Repository) == "" {
+		return fmt.Errorf("delivery target or publisher changed, inspect the saved run")
+	}
+	if r.Delivery != nil && r.Branch != "main" {
 		return fmt.Errorf("delivery requires a current main checkout")
 	}
+	originURL := "https://github.com/" + t.Repository + ".git"
 	for _, push := range []bool{false, true} {
 		url, err := r.Sandbox.Origin(ctx, push)
+		if err == nil && url == "" && r.Delivery == nil {
+			continue
+		}
 		if err != nil || url != originURL {
 			return fmt.Errorf("expected a single origin at %s", originURL)
 		}
 	}
 	var metadata struct {
+		ID         int64
 		Name       string `json:"full_name"`
 		Visibility string
 		Fork       *bool
 	}
-	if err := r.api(ctx, "GET", repositoryAPI, nil, &metadata); err != nil {
+	if err := r.api(ctx, "GET", r.repositoryAPI(), nil, &metadata); err != nil {
 		return err
 	}
-	if metadata.Name != repo || metadata.Visibility != "public" || metadata.Fork == nil || *metadata.Fork {
-		return fmt.Errorf("expected public, non-fork repository %s", repo)
+	if metadata.ID <= 0 || metadata.Name != t.Repository || metadata.Visibility != "public" || metadata.Fork == nil || *metadata.Fork {
+		return fmt.Errorf("expected public, non-fork repository %s", t.Repository)
+	}
+	var user struct {
+		ID    int64
+		Login string
+	}
+	if err := r.api(ctx, "GET", "user", nil, &user); err != nil {
+		return err
+	}
+	if user.ID <= 0 || user.Login != t.Publisher {
+		return fmt.Errorf("expected authenticated GitHub publisher %s", t.Publisher)
+	}
+	if initial && t.RepositoryID == 0 && t.PublisherID == 0 {
+		t.RepositoryID, t.PublisherID = metadata.ID, user.ID
+	}
+	if t.RepositoryID != metadata.ID || t.PublisherID != user.ID {
+		return fmt.Errorf("repository or publishing identity changed since intake")
+	}
+	if r.Delivery == nil {
+		return nil
 	}
 	var ref struct{ Object struct{ SHA string } }
-	if err := r.api(ctx, "GET", repositoryAPI+"/git/ref/heads/main", nil, &ref); err != nil {
+	if err := r.api(ctx, "GET", r.repositoryAPI()+"/git/ref/heads/main", nil, &ref); err != nil {
 		return err
 	}
 	if ref.Object.SHA != r.BaseCommit {
@@ -92,7 +149,7 @@ type pull struct {
 
 func (r *run) endpoint() string {
 	d := r.Delivery
-	return fmt.Sprintf("%s/pulls/%d", repositoryAPI, d.Number)
+	return fmt.Sprintf("%s/pulls/%d", r.repositoryAPI(), d.Number)
 }
 
 func (r *run) draft(ctx context.Context, sha string) (string, error) {
@@ -110,7 +167,7 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 			"draft": true,
 			"body":  description,
 		}
-		if err := r.api(ctx, "POST", repositoryAPI+"/pulls", body, &p); err != nil {
+		if err := r.api(ctx, "POST", r.repositoryAPI()+"/pulls", body, &p); err != nil {
 			return "", err
 		}
 		d.Number = p.Number
@@ -118,8 +175,8 @@ func (r *run) draft(ctx context.Context, sha string) (string, error) {
 		return "", err
 	}
 	if p.Number <= 0 || p.Number != d.Number || p.NodeID == "" || p.State != "open" || !p.Draft ||
-		p.Head.Ref != d.Branch || p.Head.SHA != sha || p.Head.Repo.Name != repo ||
-		p.Base.Ref != "main" || p.Base.SHA != r.BaseCommit || p.Base.Repo.Name != repo {
+		p.Head.Ref != d.Branch || p.Head.SHA != sha || p.Head.Repo.Name != r.Target.Repository ||
+		p.Base.Ref != "main" || p.Base.SHA != r.BaseCommit || p.Base.Repo.Name != r.Target.Repository {
 		return "", fmt.Errorf("draft, head or base changed, inspect the pull request")
 	}
 	return p.NodeID, nil
@@ -173,7 +230,7 @@ func (r *run) receipt() string {
 	for i, c := range r.Delivery.Cycles {
 		fmt.Fprintf(&b, "\nCycle %d for `%s` · %s", i+1, c.Commit, c.Result)
 		if c.RunID > 0 {
-			fmt.Fprintf(&b, " · [Verify attempt %d](https://github.com/%s/actions/runs/%d/attempts/%d)", c.Attempt, repo, c.RunID, c.Attempt)
+			fmt.Fprintf(&b, " · [Verify attempt %d](https://github.com/%s/actions/runs/%d/attempts/%d)", c.Attempt, r.Target.Repository, c.RunID, c.Attempt)
 		}
 		b.WriteString("\n")
 	}
@@ -182,7 +239,7 @@ func (r *run) receipt() string {
 }
 
 func (r *run) postEvidence(ctx context.Context, body string) error {
-	comments := fmt.Sprintf("%s/issues/%d/comments", repositoryAPI, r.Delivery.Number)
+	comments := fmt.Sprintf("%s/issues/%d/comments", r.repositoryAPI(), r.Delivery.Number)
 	var comment struct{ ID int64 }
 	if err := r.api(ctx, "POST", comments, map[string]string{"body": body}, &comment); err != nil {
 		return err

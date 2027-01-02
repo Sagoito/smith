@@ -3,8 +3,9 @@
 Use a clean checkout of current `main` with the public HTTPS origin
 `https://github.com/Sagoito/smith.git`. The [local demo](cli.md#run-a-story) removes its
 origin, so use a separate clone. Follow the [CLI prerequisites](cli.md#run-a-story)
-and run `go mod download` and `make tools` in the delivery checkout. Authenticate
-Git for noninteractive pushes and sign in to GitHub CLI with `gh auth login`.
+and run `go mod download` and `make tools` in the delivery checkout. Sign in
+to GitHub CLI with `gh auth login`. Smith uses that login for HTTPS pushes
+and GitHub requests.
 The host needs permission to push branches, manage and comment on PRs,
 and read and rerun Actions. Host GitHub CLI calls use the stored login and
 honor `GH_CONFIG_DIR` and `XDG_CONFIG_HOME`. Smith keeps both settings out
@@ -22,10 +23,33 @@ id=REPLACE_WITH_PRINTED_RUN_ID
 "$demo/smith" show "$id"
 ```
 
-Delivery publishes the patch, branch and review evidence to the public
-`Sagoito/smith` repository. Submit only changes intended for public review.
-Smith checks the repository, fork status and main revision before model use
-and again before publication. Preflight requires a successful Verify push
+## Authorize a target
+
+The default repository is `Sagoito/smith` and the publishing login is
+`Sagoito`. To authorize another public repository, set both variables in
+the operator's environment before launching Smith or smithd. Use the exact
+GitHub owner, repository name and active login. For example
+
+```sh
+export SMITH_REPOSITORY=Example-Team/notes
+export SMITH_PUBLISHER=release-bot
+gh api --hostname github.com user --jq .login
+git remote get-url --all origin
+git remote get-url --push --all origin
+```
+
+The example requires one fetch URL and one push URL, both
+`https://github.com/Example-Team/notes.git`. Use the same repository in
+issue URLs and daemon submissions. The host settings supply authority.
+The issue, story and candidate configuration supply task context.
+
+Submit only changes intended for public review. Smith checks the repository,
+account, fork status and main revision before model use, on resume and before
+each write. A mismatch, missing credentials or changed repository or account
+ID stops delivery. Inspect the private report and any existing draft before
+retrying. Keep the same settings for the lifetime of the run.
+
+Preflight requires a successful Verify push
 run for the exact main SHA, including all seven required jobs from the same
 attempt. The lookup consumes no delivery cycle. Assumptions and diagnostics
 stay in the local report.

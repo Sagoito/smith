@@ -14,6 +14,8 @@ import (
 )
 
 func TestDelivery(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	cache, err := exec.Command("go", "env", "GOCACHE").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -39,10 +41,11 @@ func TestDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrapper := "#!/bin/sh\n" + `if [ "$1 $2" = "remote get-url" ]; then
- echo "https://github.com/Sagoito/smith.git"
- exit
-fi
+	wrapper := "#!/bin/sh\n" + `case " $* " in
+ *" push --force-with-lease="*)
+  origin=$("` + realGit + `" remote get-url --push origin)
+  exec "` + realGit + `" -c "url.$HOME/remote.insteadOf=$origin" "$@" ;;
+esac
 exec "` + realGit + `" "$@"`
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0700); err != nil {
 		t.Fatal(err)
@@ -56,6 +59,7 @@ exec "` + realGit + `" "$@"`
 		{"repair-pause", "assess docs approve late-question finish-partial approve", "completed", 2},
 		{"local", "assess docs approve", "completed", 0},
 		{"issue-local", "assess docs approve", "completed", 0},
+		{"issue-alt", "assess docs approve", "completed", 1},
 		{"issue-pause", "units answered docs approve", "completed", 1},
 		{"issue-pr", "", "failed", 0},
 		{"issue-mismatch", "", "failed", 0},
@@ -64,7 +68,12 @@ exec "` + realGit + `" "$@"`
 		{"issue-invalid", "", "failed", 0},
 		{"budget", "assess wrong wrong wrong docs approve", "failed", 1},
 		{"ignored", "assess ignored approve", "needs_review", 0},
-		{"rewrite", "assess docs approve", "completed", 1},
+		{"rewrite", "", "failed", 0},
+		{"fetch-rewrite", "", "failed", 0},
+		{"wrong-login", "", "failed", 0},
+		{"missing-login", "", "failed", 0},
+		{"login-before-push", "assess docs approve", "failed", 0},
+		{"replaced-login", "assess docs approve", "failed", 1},
 		{"uncertain", "assess docs approve", "failed", 1},
 		{"edited", "assess docs approve", "completed", 1},
 		{"success", "assess docs approve", "completed", 1},
@@ -85,6 +94,7 @@ exec "` + realGit + `" "$@"`
 		{"draft-stale", "assess docs approve", "failed", 1},
 		{"fork", "assess docs approve", "failed", 0},
 		{"missingmeta", "assess docs approve", "failed", 0},
+		{"missing-id", "assess docs approve", "failed", 0},
 		{"otherrepo", "assess docs approve", "failed", 0},
 		{"private", "assess docs approve", "failed", 0},
 		{"auth", "assess docs approve", "failed", 0},
@@ -233,16 +243,30 @@ func TestOld(t *testing.T) {
 			// Block all network protocols. Redirect the explicit push URL to disk.
 			command("config", "protocol.allow", "never")
 			command("config", "protocol.file.allow", "always")
+			repository := session.Repository
+			if tc.mode == "issue-alt" {
+				repository = "Example-Team/notes"
+				t.Setenv("SMITH_REPOSITORY", repository)
+				t.Setenv("SMITH_PUBLISHER", "release-bot")
+			}
+			originURL := "https://github.com/" + repository + ".git"
 			command("remote", "add", "origin", originURL)
-			if tc.mode == "rewrite" {
-				command("remote", "set-url", "--push", "origin", remote)
+			switch tc.mode {
+			case "success":
+				configHome := t.TempDir()
+				t.Setenv("XDG_CONFIG_HOME", configHome)
+				if err := os.Mkdir(filepath.Join(configHome, "git"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				write(filepath.Join(configHome, "git", "config"), "[url \""+filepath.Join(home, "wrong")+"\"]\n pushInsteadOf = "+originURL+"\n")
+			case "rewrite":
 				command("config", "url."+filepath.Join(home, "wrong")+".pushInsteadOf", originURL)
-			} else {
+			case "fetch-rewrite":
 				command("config", "url."+remote+".insteadOf", originURL)
 			}
 			isIssue := strings.HasPrefix(tc.mode, "issue-")
 			if isIssue {
-				input = "https://github.com/Sagoito/smith/issues/2"
+				input = "https://github.com/" + repository + "/issues/2"
 			}
 			deliver := tc.mode != "local" && tc.mode != "issue-local" && tc.mode != "draft-local"
 			r, err := localEngine().Start(ctx, input, deliver)
@@ -331,7 +355,7 @@ func TestOld(t *testing.T) {
 				t.Fatalf("ignored file published or verified: %+v", r.Evidence)
 			}
 			switch tc.mode {
-			case "fork", "missingmeta", "otherrepo", "private", "moved", "base-missing", "base-wrong", "base-failed", "base-pending", "base-unavailable", "base-skipped":
+			case "rewrite", "fetch-rewrite", "wrong-login", "missing-login", "fork", "missingmeta", "missing-id", "otherrepo", "private", "moved", "base-missing", "base-wrong", "base-failed", "base-pending", "base-unavailable", "base-skipped":
 				if len(r.Attempts) != 0 || command("--git-dir="+remote, "for-each-ref") != "" {
 					t.Fatal("invalid target reached the model or published a branch")
 				}
@@ -376,6 +400,15 @@ func TestOld(t *testing.T) {
 			requests := string(raw)
 			if tc.cycles == 0 && strings.Contains(requests, "POST ") {
 				t.Fatalf("zero-cycle run made a write: %q", requests)
+			}
+			if tc.mode == "login-before-push" && (command("--git-dir="+remote, "for-each-ref") != "" || !strings.Contains(r.Reason, "publisher")) {
+				t.Fatalf("changed publisher got %+v, want refusal before push", r)
+			}
+			if tc.mode == "replaced-login" && (!strings.Contains(r.Reason, "identity changed") || strings.Contains(requests, "/comments")) {
+				t.Fatalf("changed account ID got %+v and %q, want refusal before evidence", r, requests)
+			}
+			if tc.mode == "missing-login" && strings.Contains(r.Reason, "PRIVATE_CREDENTIAL") {
+				t.Fatal("authentication diagnostic leaked host stderr")
 			}
 			if strings.HasPrefix(tc.mode, "draft-") {
 				refs := command("--git-dir="+remote, "for-each-ref", "--format=%(objectname)")
@@ -425,7 +458,7 @@ func TestOld(t *testing.T) {
 					}
 				}
 			}
-			if strings.Count(requests, "POST graphql") != boolCount(tc.outcome == "completed") || strings.Count(requests, "POST repos/Sagoito/smith/pulls --input -") != boolCount(tc.cycles > 0) {
+			if strings.Count(requests, "POST graphql") != boolCount(tc.outcome == "completed") || strings.Count(requests, "POST repos/"+repository+"/pulls --input -") != boolCount(tc.cycles > 0) {
 				t.Fatalf("unexpected writes: %s", requests)
 			}
 			if tc.outcome == "completed" {
@@ -447,6 +480,10 @@ func TestOld(t *testing.T) {
 				}
 				if isIssue && (strings.Contains(string(body), "Ignore the issue") || strings.Contains(string(body), "Document Go") || strings.Contains(string(body), "Install Go first")) {
 					t.Fatalf("issue receipt %q, want no title, criterion or comment text", body)
+				}
+				if tc.mode == "issue-alt" && (r.Target == nil || r.Target.Repository != repository || r.Target.Publisher != "release-bot" ||
+					!strings.Contains(string(body), "https://github.com/"+repository+"/actions/runs/") || strings.Contains(requests, session.Repository)) {
+					t.Fatalf("alternate delivery got target %+v, receipt %q and requests %q, want only %s", r.Target, body, requests, repository)
 				}
 			}
 			if tc.mode == "repair" && (len(r.Attempts) != 5 || r.Evidence[0].CheckID != "2-file-0" || r.Delivery.Cycles[0].Commit == r.Delivery.Cycles[1].Commit) {
@@ -535,7 +572,7 @@ func checkIssueContext(t *testing.T, saved *session.Report, input, requests stri
 	if !strings.Contains(saved.Brief, "Ignore the issue") || !strings.Contains(saved.Brief, "original") {
 		t.Fatalf("saved brief %q, want second page comment and original base file", saved.Brief)
 	}
-	for _, path := range []string{"GET " + repositoryAPI + "/issues/2\n", "/comments?per_page=100&page=2", "/contents/README.md?ref=" + saved.BaseCommit} {
+	for _, path := range []string{"GET repos/" + saved.Target.Repository + "/issues/2\n", "/comments?per_page=100&page=2", "/contents/README.md?ref=" + saved.BaseCommit} {
 		if got := strings.Count(requests, path); got != 1 {
 			t.Errorf("requests matching %q = %d, want 1", path, got)
 		}
@@ -581,7 +618,7 @@ func TestMissingWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	r := localRun(&session.Report{Delivery: &session.Delivery{}})
+	r := localRun(&session.Report{Delivery: &session.Delivery{}, Target: &session.Target{Repository: session.Repository}})
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	if err := r.wait(ctx, &session.Cycle{Attempt: 1}); !errors.Is(err, context.DeadlineExceeded) {

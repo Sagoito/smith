@@ -21,7 +21,10 @@ From another terminal, replace `ISSUE_NUMBER` with the number of the
 intended issue and submit it, or replace `issue_url` with
 `prompt` and a story. Submitting a run authorizes model usage, a branch
 push, a draft PR and a verification comment. Keep the socket private.
-The daemon leaves the PR in draft for a human.
+The daemon leaves the PR in draft for a human. Set the
+[target and publishing login](delivery.md#authorize-a-target) in the daemon's
+environment. Match the repository in the request and issue URL. Workers
+check the saved target again on recovery.
 
 ```sh
 curl --unix-socket "$HOME/.smithd.sock" http://localhost/runs \

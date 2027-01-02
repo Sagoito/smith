@@ -10,8 +10,9 @@ import (
 
 // Host owns authenticated operations. Issue intake and delivery use it.
 type Host interface {
+	Settings() (repository, publisher string)
 	GitHub(ctx context.Context, input string, args ...string) ([]byte, error)
-	Push(ctx context.Context, index, ref, sha, previous string) error
+	Push(ctx context.Context, repository, index, ref, sha, previous string) error
 }
 
 type Engine struct {

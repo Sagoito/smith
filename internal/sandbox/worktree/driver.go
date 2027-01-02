@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 
 	"smith/internal/process"
@@ -144,6 +145,10 @@ func (d *Driver) Blob(ctx context.Context, object string) ([]byte, error) {
 }
 
 func (d *Driver) Origin(ctx context.Context, push bool) (string, error) {
+	remotes, err := git(ctx, "remote")
+	if err != nil || !slices.Contains(strings.Split(remotes, "\n"), "origin") {
+		return "", err
+	}
 	if push {
 		return git(ctx, "remote", "get-url", "--push", "--all", "origin")
 	}
