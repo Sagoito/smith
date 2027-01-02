@@ -7,8 +7,6 @@ import (
 	"smith/internal/session"
 )
 
-const repo = session.Repository
-
 // deliver returns a diagnostic only when a fresh implementation and review
 // can still fit in both budgets. Reruns consume a cycle without an edit.
 func (r *run) deliver(ctx context.Context, canRepair bool) (string, error) {
@@ -64,7 +62,7 @@ func (r *run) cycle(ctx context.Context, next session.Cycle, previous string, ca
 				return "", err
 			}
 		} else {
-			path := fmt.Sprintf("%s/actions/runs/%d/rerun", repositoryAPI, next.RunID)
+			path := fmt.Sprintf("%s/actions/runs/%d/rerun", r.repositoryAPI(), next.RunID)
 			if err := r.api(ctx, "POST", path, nil, nil); err != nil {
 				return "", err
 			}

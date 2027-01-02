@@ -26,6 +26,8 @@ func initRepository(t *testing.T) {
 }
 
 func TestAPI(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	home := t.TempDir()
 	repo := t.TempDir()
 	t.Chdir(repo)

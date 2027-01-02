@@ -56,6 +56,7 @@ type Report struct {
 
 	Unattended                                             bool `json:",omitempty"`
 	Delivery                                               *Delivery
+	Target                                                 *Target `json:",omitempty"`
 	InstructionVersion                                     string
 	Candidate                                              string
 	Review                                                 *Review
@@ -159,7 +160,21 @@ func (r *Report) checkpoint(kind string) error {
 	return os.Rename(tmp, r.path())
 }
 
+// Target identifies the authorized remote without retaining credentials.
+type Target struct {
+	Repository, Publisher     string
+	RepositoryID, PublisherID int64
+}
+
+// Repository is the original destination for reports predating target binding.
 const Repository = "Sagoito/smith"
+
+func (r *Report) repository() string {
+	if r.Target != nil {
+		return r.Target.Repository
+	}
+	return Repository
+}
 
 type Delivery struct {
 	Branch string
@@ -173,10 +188,10 @@ type Cycle struct {
 	Result  string
 }
 
-func (d *Delivery) print(out io.Writer) {
+func (d *Delivery) print(out io.Writer, repository string) {
 	_, _ = fmt.Fprintf(out, "Delivery: %s (%d/2 CI cycles)\n", d.Branch, len(d.Cycles))
 	if d.Number > 0 {
-		_, _ = fmt.Fprintf(out, "PR: https://github.com/%s/pull/%d\n", Repository, d.Number)
+		_, _ = fmt.Fprintf(out, "PR: https://github.com/%s/pull/%d\n", repository, d.Number)
 	}
 	for _, c := range d.Cycles {
 		_, _ = fmt.Fprintf(out, "CI: %s run %d attempt %d %s\n", c.Commit, c.RunID, c.Attempt, c.Result)
@@ -206,7 +221,7 @@ func (r *Report) Print(out io.Writer) {
 		_, _ = fmt.Fprintln(out, "Candidate:", r.Candidate)
 	}
 	if d := r.Delivery; d != nil {
-		d.print(out)
+		d.print(out, r.repository())
 	}
 	if r.Review != nil {
 		_, _ = fmt.Fprintf(out, "Review: %s (%s)\n", r.Review.Decision, r.Review.Reason)

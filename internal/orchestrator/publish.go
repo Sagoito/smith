@@ -79,13 +79,16 @@ func (r *run) push(ctx context.Context, branch, sha, previous string) error {
 	if got, err := r.Sandbox.Resolve(ctx, sha+"^"); err != nil || got != parent {
 		return fmt.Errorf("unexpected publication parent")
 	}
+	if err := r.target(ctx); err != nil {
+		return err
+	}
 	ref := "refs/heads/" + branch
 	if err := r.Record("intent", "push "+ref+" "+sha); err != nil {
 		return err
 	}
-	err := r.Host.Push(ctx, path.Join(r.Dir(), "push-index"), ref, sha, previous)
+	err := r.Host.Push(ctx, r.Target.Repository, path.Join(r.Dir(), "push-index"), ref, sha, previous)
 	if err != nil {
-		return fmt.Errorf("push failed, check Git authentication and branch ownership: %w", err)
+		return fmt.Errorf("push failed, check Git authentication and branch ownership")
 	}
 	return nil
 }

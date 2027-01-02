@@ -22,9 +22,18 @@ func (e Engine) startStory(parent context.Context, input string, limit time.Dura
 	start := time.Now()
 	var story Story
 	var raw, issueURL string
-	const urlHint = "use https://github.com/" + repo + "/issues/NUMBER"
-	if looksLikeURL.MatchString(strings.TrimSpace(input)) {
-		if !validIssue.MatchString(input) {
+	var target *session.Target
+	isIssue := looksLikeURL.MatchString(strings.TrimSpace(input))
+	if deliver || isIssue {
+		var err error
+		target, err = e.settings()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if isIssue {
+		if issueID(input, target.Repository) == "" {
+			urlHint := "use https://github.com/" + target.Repository + "/issues/NUMBER"
 			return nil, fmt.Errorf("%w: %s", session.ErrInput, urlHint)
 		}
 		issueURL = input
@@ -32,7 +41,11 @@ func (e Engine) startStory(parent context.Context, input string, limit time.Dura
 		data, err := session.ReadStory(input)
 		if err != nil {
 			if strings.HasPrefix(input, "github.com/") {
-				return nil, fmt.Errorf("%w: %s", session.ErrInput, urlHint)
+				settings, err := e.settings()
+				if err != nil {
+					return nil, err
+				}
+				return nil, fmt.Errorf("%w: use https://github.com/%s/issues/NUMBER", session.ErrInput, settings.Repository)
 			}
 			return nil, fmt.Errorf("%w: %w", session.ErrInput, err)
 		}
@@ -47,6 +60,7 @@ func (e Engine) startStory(parent context.Context, input string, limit time.Dura
 		return nil, err
 	}
 	r := &run{Engine: e, Report: report}
+	r.Target = target
 	if deliver {
 		r.Delivery = &session.Delivery{Branch: "codex/smith-" + r.ID}
 	}
@@ -190,10 +204,13 @@ func (r *run) preflight(ctx context.Context, resuming bool) error {
 	if err := r.Sandbox.Capacity(r.Dir()); err != nil {
 		return fmt.Errorf("preflight: workspace capacity: %w", err)
 	}
-	if r.Delivery != nil {
-		if err := r.target(ctx); err != nil {
+	if r.Delivery != nil || r.IssueURL != "" || r.Target != nil {
+		initial := !resuming || r.Unattended && r.LastStage == "intake"
+		if err := r.checkTarget(ctx, initial); err != nil {
 			return err
 		}
+	}
+	if r.Delivery != nil {
 		return r.baseCI(ctx)
 	}
 	r.Preflight.CI = "local"

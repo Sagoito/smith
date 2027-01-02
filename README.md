@@ -46,7 +46,8 @@ the implementation model. See [model overrides and run limits](docs/cli.md#run-a
 
 The CLI keeps changes local unless you pass `--deliver`. Submitting a
 prompt or issue to smithd authorizes delivery. Both [delivery](docs/delivery.md)
-and smithd require a clean, current `main` checkout of `Sagoito/smith`,
+and smithd require a clean, current `main` checkout of the [authorized
+repository](docs/delivery.md#authorize-a-target) (default `Sagoito/smith`),
 Git push access and an authenticated GitHub CLI. Smith can push a branch,
 open a public draft PR and post verification evidence.
 

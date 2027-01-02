@@ -25,6 +25,8 @@ func (r *countingRuntime) RunStep(context.Context, string, string, string, strin
 }
 
 func TestConfigBeforeAssessment(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	home, repo := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)

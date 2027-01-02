@@ -40,7 +40,7 @@ func handler(root string, start func(string)) http.Handler {
 		}
 		run, err := engine().Queue(r.Context(), root, req)
 		if errors.Is(err, session.ErrInput) {
-			http.Error(w, "expected "+session.Repository+" and either issue_url or prompt", http.StatusBadRequest)
+			http.Error(w, "expected the authorized repository and either issue_url or prompt", http.StatusBadRequest)
 			return
 		}
 		if err != nil {

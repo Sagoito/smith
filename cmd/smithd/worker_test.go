@@ -25,6 +25,8 @@ import (
 // Kill a real worker between implementation and verification. All network
 // protocols are disabled. The host adapters talk to a local bare remote.
 func TestWorkerRecovery(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +51,9 @@ func TestWorkerRecovery(t *testing.T) {
 		}
 	}
 	write(filepath.Join(home, "mode"), "success")
-	write(filepath.Join(home, "git"), "#!/bin/sh\n"+`if [ "$1 $2" = "remote get-url" ]; then echo https://github.com/Sagoito/smith.git; exit; fi
+	write(filepath.Join(home, "git"), "#!/bin/sh\n"+`case " $* " in
+ *" push --force-with-lease="*) exec "`+git+`" -c "url.$HOME/remote.insteadOf=https://github.com/Sagoito/smith.git" "$@" ;;
+esac
 exec "`+git+`" "$@"`)
 	write(filepath.Join(home, "gh"), `#!/bin/sh
 [ "$GH_CONFIG_DIR" = "$HOME/gh-config" ] || exit 9
@@ -159,7 +163,6 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 	command("config", "protocol.file.allow", "always")
 	const origin = "https://github.com/Sagoito/smith.git"
 	command("remote", "add", "origin", origin)
-	command("config", "url."+remote+".insteadOf", origin)
 	done := make(chan error, 1)
 	start := func(id string) {
 		go func() { cmd := exec.CommandContext(ctx, exe, "-worker", id); cmd.Stderr = os.Stderr; done <- cmd.Run() }()
@@ -287,6 +290,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatal(err)
 	}
 	pendingEdit.Candidate = filepath.Join(pendingEdit.Dir(), "candidate")
+	pendingEdit.Target = r.Target
 	command("worktree", "add", "--detach", pendingEdit.Candidate, pendingEdit.BaseCommit)
 	command("-C", pendingEdit.Candidate, "update-index", "--assume-unchanged", "smith.yaml")
 	write(filepath.Join(pendingEdit.Candidate, "README.md"), "Updated docs")
@@ -316,6 +320,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatal(err)
 	}
 	question.Candidate = filepath.Join(question.Dir(), "candidate")
+	question.Target = r.Target
 	command("worktree", "add", "--detach", question.Candidate, question.BaseCommit)
 	write(filepath.Join(question.Candidate, "README.md"), "partial")
 	question.LastStage = "implementation"
@@ -340,6 +345,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatal(err)
 	}
 	stale.LastStage = "assessment"
+	stale.Target = r.Target
 	stale.Progress.Assessment = &runtime.Result{Decision: "actionable", Plan: &runtime.Plan{
 		BaseCommit: "old", Files: []string{"README.md"}, Interfaces: []string{"docs"}, Risks: []string{"scope"}, TestPlan: []string{"read docs"},
 	}}
@@ -362,6 +368,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 			t.Fatal(err)
 		}
 		job.Candidate = filepath.Join(job.Dir(), "candidate")
+		job.Target = r.Target
 		command("worktree", "add", "--detach", job.Candidate, job.BaseCommit)
 		write(filepath.Join(job.Candidate, "README.md"), "Install Go first")
 		job.Story, job.Brief = r.Story, r.Brief
@@ -430,6 +437,7 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 		t.Fatal(err)
 	}
 	recovering.Candidate = filepath.Join(recovering.Dir(), "candidate")
+	recovering.Target = failed.Target
 	command("worktree", "add", "--detach", recovering.Candidate, recovering.BaseCommit)
 	write(filepath.Join(recovering.Candidate, "README.md"), "Updated docs")
 	recovering.LastStage = "implementation"
@@ -453,6 +461,8 @@ echo '{"decision":"actionable","summary":"Assumptions: token=sentinel /private/l
 
 // Exercise the actual listener and the independently running host worker.
 func TestDaemonStop(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	config, err := os.ReadFile("../../testdata/smith.yaml")
 	if err != nil {
 		t.Fatal(err)

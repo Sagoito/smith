@@ -33,6 +33,8 @@ type scenario struct {
 }
 
 func TestRun(t *testing.T) {
+	t.Setenv("SMITH_REPOSITORY", "Sagoito/smith")
+	t.Setenv("SMITH_PUBLISHER", "Sagoito")
 	commandCache := strings.TrimSpace(command(t, ".", "go", "env", "GOCACHE"))
 	base := t.TempDir()
 	smith := filepath.Join(base, "smith")
@@ -208,6 +210,8 @@ if subprocess.check_output([sys.argv[1]]).strip() != b"fixed":
 				story = "https://github.com/Sagoito/smith/issues/67"
 				const gh = `#!/bin/sh
 case "$5 $6" in
+  'GET repos/Sagoito/smith') echo '{"id":1,"full_name":"Sagoito/smith","visibility":"public","fork":false}' ;;
+  'GET user') echo '{"id":2,"login":"Sagoito"}' ;;
   'GET repos/Sagoito/smith/issues/67')
     printf '%s\n' '{"number":67,"html_url":"https://github.com/Sagoito/smith/issues/67","title":"Print the Smith version alone for scripts","body":"Add a short version command for scripts that compare installed releases.\n\n## Acceptance criteria\n- smith version --short prints only the version followed by a newline and exits 0. Check both the default dev build and a build with an injected release version.\n- smith version retains its existing output including the commit. Unsupported arguments still exit 2.\n- Add a new Go regression test for the short form.\n"}' ;;
   'GET repos/Sagoito/smith/issues/67/comments?per_page=100&page=1') echo '[]' ;;

@@ -43,7 +43,7 @@ func (r *run) baseCI(ctx context.Context) error {
 }
 
 func (r *run) workflow(ctx context.Context, event, head, branch string) (workflowRun, error) {
-	path := repositoryAPI + "/actions/workflows/verify.yml/runs?event=" + event + "&head_sha=" + head + "&branch=" + branch
+	path := r.repositoryAPI() + "/actions/workflows/verify.yml/runs?event=" + event + "&head_sha=" + head + "&branch=" + branch
 	var list struct {
 		Runs []workflowRun `json:"workflow_runs"`
 	}
@@ -64,7 +64,7 @@ func (r *run) verifyJobs(ctx context.Context, id int64, attempt int) error {
 	var result struct {
 		Jobs []struct{ Name, Conclusion string }
 	}
-	path := fmt.Sprintf("%s/actions/runs/%d/attempts/%d/jobs", repositoryAPI, id, attempt)
+	path := fmt.Sprintf("%s/actions/runs/%d/attempts/%d/jobs", r.repositoryAPI(), id, attempt)
 	if err := r.api(ctx, "GET", path, nil, &result); err != nil {
 		return err
 	}
@@ -198,9 +198,9 @@ func (r *run) failure(ctx context.Context, c session.Cycle) (string, error) {
 	if err := r.Record("intent", "read failed Verify steps"); err != nil {
 		return "", err
 	}
-	data, err := r.Host.GitHub(ctx, "", "run", "view", strconv.FormatInt(c.RunID, 10), "--repo", "github.com/"+repo, "--attempt", strconv.Itoa(c.Attempt), "--log-failed")
+	data, err := r.Host.GitHub(ctx, "", "run", "view", strconv.FormatInt(c.RunID, 10), "--repo", "github.com/"+r.Target.Repository, "--attempt", strconv.Itoa(c.Attempt), "--log-failed")
 	if err != nil {
-		return "", fmt.Errorf("cannot read failed Verify steps: %w", err)
+		return "", fmt.Errorf("cannot read failed Verify steps")
 	}
 	failure, err := classify(string(data), r.ChangedPaths)
 	if failure != "" {
